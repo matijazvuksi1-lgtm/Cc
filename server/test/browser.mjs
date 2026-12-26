@@ -49,6 +49,19 @@ async function player(name, path = '/') {
   await page.goto(URL0 + path);
   await page.waitForSelector('#play:not([disabled])', { timeout: 90_000 });
   assert.equal(await page.evaluate(() => window.__tx), null, 'the pictures were loaded');
+  if (name === 'Ada') {
+    await page.locator('#nick').fill(name);
+    await page.locator('#walletStart').click();
+    await page.evaluate(() => { __y.ren.render = () => {}; });
+    for (const label of ['Start SOLC test', 'Test creator fees +5', 'Buy test workshop · 2', 'Simulate reward · 1', 'Test withdrawal · 1']) {
+      await page.getByRole('button', { name: label, exact: true }).click({ timeout: 15000 });
+    }
+    await page.getByText('Test withdrawal complete. No funds moved.').waitFor({ timeout: 15000 });
+    assert.equal(await page.evaluate(() => __y.G.name), name);
+    console.log('ok    wallet shortcut and simulated SOLC flow');
+    await page.click('#socX');
+    return page;
+  }
   await page.evaluate(n => {
     const f = document.querySelector('#nick');
     if (!f.hidden) f.value = n;

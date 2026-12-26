@@ -18,6 +18,10 @@ function begin() {
   camD = 80;
 }
 $('play').onclick = begin;
+$('walletStart').onclick = () => {
+  begin();
+  social('real');
+};
 function older(s) {
   if (s.v !== 5) return s;
   const L = [];
@@ -132,6 +136,8 @@ function frame(n) {
   }
 }
 function tickFrame(n) {
+  // Leave time for typing and clicks on machines using software rendering.
+  if (!play && last && n - last < 100) return;
   const raw = last ? (n - last) / 1000 : 1 / 60,
     d0 = Math.min(0.1, Math.max(0.001, raw));
   last = n;
