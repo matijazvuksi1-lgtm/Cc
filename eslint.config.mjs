@@ -30,5 +30,5 @@ export default [
   },
   { files: ['game/client/*.js'], languageOptions: { sourceType: 'script', globals: browser }, rules },
   { files: ['.lint/game.js'], languageOptions: { sourceType: 'script', globals: browser }, rules },
-  { files: ['server/test/browser.mjs'], languageOptions: { sourceType: 'module', globals: { ...node, window: 'readonly', document: 'readonly', __y: 'readonly' } }, rules },
+  { files: ['server/test/browser.mjs', 'server/test/live.mjs'], languageOptions: { sourceType: 'module', globals: { ...node, window: 'readonly', document: 'readonly', __y: 'readonly' } }, rules },
 ];
