@@ -53,12 +53,11 @@ async function player(name, path = '/') {
     await page.locator('#nick').fill(name);
     await page.locator('#walletStart').click();
     await page.evaluate(() => { __y.ren.render = () => {}; });
-    for (const label of ['Start SOLC test', 'Test creator fees +5', 'Buy test workshop · 2', 'Simulate reward · 1', 'Test withdrawal · 1']) {
-      await page.getByRole('button', { name: label, exact: true }).click({ timeout: 15000 });
-    }
-    await page.getByText('Test withdrawal complete. No funds moved.').waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'View game currency' }).click({timeout:15000});
+    await page.getByText('Link a wallet below to check your tokens.').waitFor({timeout:15000});
+    await page.getByText(process.env.PROJECT_TOKEN_MINT || 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC').waitFor();
     assert.equal(await page.evaluate(() => __y.G.name), name);
-    console.log('ok    wallet shortcut and simulated SOLC flow');
+    console.log('ok    wallet shortcut and Solana token shop');
     await page.click('#socX');
     return page;
   }
