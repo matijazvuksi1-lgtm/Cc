@@ -73,7 +73,7 @@ function realTab(B) {
           live1
             ? `Finalized slot ${n1(CH.real)}. ${CH.own ? 'This is a chain of your own, for trying things out. It is not Solana Classic.' : 'These are blocks of the real chain, read a moment ago.'}`
             : window.__server
-              ? 'The server gets no answer from the chain. It keeps trying, and everything below works again when it is back.'
+              ? 'Live chain data unavailable. The SOLC sandbox works without a blockchain connection.'
               : 'This page is not allowed to reach the chain or your wallet. The online server version can.',
         ),
         ...(live1 ? [el('code', { class: 'root' }, CH.h)] : []),
@@ -131,6 +131,7 @@ function realTab(B) {
         ),
       ),
     );
+  L.push(demoPanel());
   if (wa) {
     L.push(
       el('h3', {}, 'Seal your city'),

@@ -15,7 +15,7 @@ const TABS = {
   give: ['Genesis', 10],
   board: ['Board', 4],
   proof: ['Proof of History', 5],
-  real: ['Real chain', 5],
+  real: ['Real chain', 0],
   chain: ['Blocks', 16],
   eco: ['Economy', 12],
   note: ['Notary', 20],

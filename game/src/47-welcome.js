@@ -20,7 +20,7 @@ async function invite(e) {
     url = `${location.origin}/?visit=${G.k}`,
     was = b.textContent;
   try {
-    if (touch && navigator.share) await navigator.share({ title: 'Classic City', text: `Visit my city on block ${G.k}.`, url });
+    if (touch && navigator.share) await navigator.share({ title: 'Harbor Blocks', text: `Visit my city on block ${G.k}.`, url });
     else {
       await navigator.clipboard.writeText(url);
       b.textContent = 'Link copied';
@@ -167,12 +167,18 @@ $('backB').onclick = () => {
 };
 $('backY').onclick = bringBack;
 $('backI').onkeydown = e => e.key === 'Enter' && bringBack();
-$('nick').onkeydown = e => e.key === 'Enter' && !$('play').disabled && $('play').click();
+$('nick').onkeydown = e => {
+  if (e.key !== 'Enter' || e.isComposing || $('play').disabled) return;
+  e.preventDefault();
+  $('play').click();
+};
 /* the first screen asks for a name once, and offers the way back */
 function startForm() {
   const first = !G.b.length && !G.step;
   $('nick').hidden = !first;
-  $('nick').placeholder = 'Your name';
+  $('nick').placeholder = 'Your name (optional)';
+  $('walletStart').hidden = !window.__server;
+  if (first && !touch && document.activeElement === document.body) $('nick').focus({ preventScroll: true });
   $('backB').hidden = !window.__server || !first;
 }
 function takeNick() {
