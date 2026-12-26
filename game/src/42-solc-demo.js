@@ -1,42 +1,111 @@
-// The demo has no access to the wallet adapter or the city's play money.
-let demoResult = null, demoPending = false;
-async function demoRequest(action) {
-  if (demoPending) return;
-  demoPending = true;
+// A wallet purchase is separate from the local city simulation.
+let shopView = {},
+  shopWait = false,
+  shopSig = '';
+async function shopRequest(action, order) {
+  if (shopWait) return;
+  const payer = myWallet();
+  shopWait = true;
   drawReal();
   try {
-    demoResult = await window.__ask('solc-demo', { action });
+    const data = await window.__ask('token-shop', {
+      action,
+      order,
+      signature: shopSig,
+      mint: shopView.mint,
+      price: shopView.price,
+    });
+    if (payer !== myWallet()) return;
+    if (data.err) shopView = { ...shopView, payer, err: data.err };
+    else {
+      shopView = { ...data, payer, orders: data.orders || (data.order ? [data.order] : shopView.orders) };
+      if (data.paid) shopSig = '';
+    }
   } catch {
-    demoResult = { err: 'Server unavailable.' };
+    shopView = { ...shopView, err: 'Connection lost. Keep your receipt and retry.' };
   } finally {
-    demoPending = false;
+    shopWait = false;
     drawReal();
   }
 }
-function demoPanel() {
-  const d = demoResult;
-  const panel = el('div', { class: 'cd' },
-    el('b', {}, 'SOLC sandbox'),
-    el('em', {}, 'Test only · No real funds, signatures or city items. Reconnecting resets this session.'));
-  if (!d?.config) {
-    if (d?.err) panel.append(para(d.err));
-    panel.append(btn(demoPending ? 'Opening…' : 'Start SOLC test', () => demoRequest('view'), demoPending, 'go'));
-    return panel;
+function tokenPanel(wa) {
+  if (shopView.payer !== wa) {
+    shopView = { payer: wa };
+    shopSig = '';
   }
-  panel.append(
-    kv([['Test wallet', d.wallet + ' SOLC'], ['Available test pool', d.pool + ' SOLC'],
-      ['Claimable', d.reward + ' SOLC'], ['Withdrawn in test', d.paid + ' SOLC']]),
-    el('div', { class: 'two' },
-      ...[
-        ['fees', 'Test creator fees +5', d.fees],
-        ['buy', d.bought ? 'Workshop purchased' : 'Buy test workshop · 2', d.bought],
-        ['earn', 'Simulate reward · 1', !d.bought || d.earned],
-        ['withdraw', 'Test withdrawal · 1', !d.reward],
-      ].map(([action, label, lock]) => btn(label, () => demoRequest(action), demoPending || !!lock))),
-    el('p', { role: 'status' }, d.err || (d.paid ? 'Test withdrawal complete. No funds moved.' : 'All amounts are simulated.')),
-    el('details', {}, el('summary', {}, 'Treasury and project settings'),
-      para('Treasury address'), el('code', { class: 'root' }, d.config.treasury),
-      para('Project token on Solana · reference only'), el('code', { class: 'root' }, d.config.reference),
-      para('Planned allocation: 100% of available creator fees after conversion to native SOLC. No fees are collected here.')));
-  return panel;
+  const d = shopView;
+  const box = el(
+    'div',
+    { class: 'cd' },
+    el('b', {}, 'Token shop · Solana mainnet'),
+    el('em', {}, 'Real tokens · City SOLC is play money. No cash rewards.'),
+  );
+  const button = (label, action) => btn(label, () => shopRequest(action), shopWait, 'go');
+  if (d.err) box.append(para(d.err));
+  if (shopWait) box.append(para('Checking…'));
+  if (!d.mint) {
+    box.append(button('View game currency', 'info'));
+    return box;
+  }
+  box.append(
+    para('Game currency · ' + (d.symbol || (d.mint === 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC' ? 'SCS' : 'Solana token'))),
+    el('code', { class: 'root' }, d.mint),
+  );
+  if (!wa) {
+    box.append(para('Link a wallet below to check your tokens.'));
+    return box;
+  }
+  if (d.paid) {
+    box.append(
+      el('b', {}, '★ Workshop badge · Owned'),
+      para('Permanent cosmetic badge for this wallet.'),
+      el('code', { class: 'root' }, d.paid),
+    );
+    return box;
+  }
+  if (d.balance !== undefined) box.append(para('Available · ' + d.balance + ' ' + d.symbol));
+  if (!d.order) box.append(button('Check token balance', 'balance'));
+  if (!d.enabled) box.append(para('New purchases are paused.'));
+  else if (!d.order) box.append(button('Review workshop badge · ' + d.price + ' tokens', 'order'));
+  else
+    box.append(
+      el('b', {}, 'Workshop badge · ' + d.price + ' ' + d.symbol),
+      para('One permanent cosmetic badge here per wallet. No building or earning benefits.'),
+      para(
+        'Use your linked wallet on Solana. Send exactly ' +
+          d.price +
+          ' ' +
+          d.symbol +
+          ' once to the address below. Use a standard token transfer. SOL fees and account creation costs may apply.',
+      ),
+      el('code', { class: 'root' }, d.treasury),
+      para('Check the mint and recipient before sending. Transfers are irreversible. Already sent? Only verify below.'),
+    );
+  const orders = d.orders || [];
+  if (orders.length) {
+    const input = el('input', {
+      placeholder: 'Transaction signature',
+      value: shopSig,
+      maxLength: 88,
+      oninput: (e) => {
+        shopSig = e.target.value.trim();
+      },
+    });
+    box.append(
+      para('Paste your public transaction signature after payment. Never enter private keys.'),
+      input,
+      btn(
+        'Verify payment',
+        async () => {
+          for (const id of orders) {
+            await shopRequest('verify', id);
+            if (shopView.paid || myWallet() !== wa) break;
+            if (orders.length > 1) await new Promise((resolve) => setTimeout(resolve, 1300));
+          }
+        },
+        shopWait,
+      ),
+    );
+  }
+  return box;
 }
