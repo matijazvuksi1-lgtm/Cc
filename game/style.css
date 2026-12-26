@@ -1562,3 +1562,11 @@ select {
   min-height: 52px;
   min-width: 0;
 }
+
+#start { z-index: 2; }
+#start input { pointer-events: auto; touch-action: auto; caret-color: #06120e; }
+#start input:focus { outline: 3px solid var(--ok); }
+#start #walletStart { min-height: 64px; margin: 6px 0; }
+#start #backB { display: block; margin: 6px 0 0; min-height: 44px; }
+#socB details { margin-top: 12px; }
+#socB summary { cursor: pointer; color: var(--ok); }
