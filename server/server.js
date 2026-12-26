@@ -12,6 +12,7 @@ import { checkPlayer, checkBlocks, HEX, isObj } from './rules.js';
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
+import { tokenShop } from './token-shop.js';
 import { demoConfig, simulateSOLC } from './solc-demo.js';
 const env = process.env;
 const publicDemo = demoConfig(env);
@@ -40,6 +41,7 @@ const MAX_PLAYERS = +(env.MAX_PLAYERS || 5000),
   MAX_PER_IP = +(env.MAX_PER_IP || 24);
 
 fs.mkdirSync(DATA, { recursive: true });
+const shop = tokenShop(DATA, publicDemo, env);
 // inside a container only a mounted disk survives a restart
 if ((env.RAILWAY_ENVIRONMENT || env.RENDER || fs.existsSync('/.dockerenv')) && fs.statSync(DATA).dev === fs.statSync('/').dev)
   console.warn('WARNING: no permanent disk. Every city is lost at the next restart. See docs/DEPLOY.md');
@@ -208,6 +210,7 @@ setInterval(() => {
 async function ask(w, m) {
   const mine = world.wallets[w.id],
     city = world.players[w.id];
+  if (m.q === 'token-shop') return shop(w, mine, m);
   if (m.q === 'solc-demo') return { config: publicDemo, ...simulateSOLC(w, m.action) };
   if (m.q === 'race') {
     const { race: next, err, ms } = race(w.race, m, rooms.get('block-0')?.get(w));
