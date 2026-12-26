@@ -12,7 +12,9 @@ import { checkPlayer, checkBlocks, HEX, isObj } from './rules.js';
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
+import { demoConfig, simulateSOLC } from './solc-demo.js';
 const env = process.env;
+const publicDemo = demoConfig(env);
 const PORT = +(env.PORT || 8080),
   HOST = env.HOST || (env.RAILWAY_ENVIRONMENT || env.RENDER ? '0.0.0.0' : '127.0.0.1');
 const ROOT = path.join(import.meta.dirname, '..');
@@ -206,6 +208,7 @@ setInterval(() => {
 async function ask(w, m) {
   const mine = world.wallets[w.id],
     city = world.players[w.id];
+  if (m.q === 'solc-demo') return { config: publicDemo, ...simulateSOLC(w, m.action) };
   if (m.q === 'race') {
     const { race: next, err, ms } = race(w.race, m, rooms.get('block-0')?.get(w));
     w.race = next || null;
@@ -669,4 +672,4 @@ for (const s of ['SIGINT', 'SIGTERM'])
     for (const w of wss.clients) w.close(1001, 'restart'); // players come back by themselves
     process.exit(0);
   });
-server.listen(PORT, HOST, () => console.log(`CLASSIC CITY on http://${HOST}:${PORT} (proofs: ${MODE}, every ${EVERY / 60_000} min)`));
+server.listen(PORT, HOST, () => console.log(`HARBOR BLOCKS on http://${HOST}:${PORT} (proofs: ${MODE}, every ${EVERY / 60_000} min)`));

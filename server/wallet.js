@@ -17,7 +17,7 @@ export function signedBy(addr, bytes, sig) {
 }
 
 export const linkText = (id, nonce) =>
-  `Classic City\n\nLink this wallet to my city.\nThis is a message, not a transaction. It costs nothing and moves nothing.\n\nCity: ${id}\nCode: ${nonce}`;
+  `Harbor Blocks\n\nLink this wallet to my city.\nThis is a message, not a transaction. It costs nothing and moves nothing.\n\nCity: ${id}\nCode: ${nonce}`;
 
 /* The fingerprint of one city: block number, length and head of its history. 32 bytes, so it fits in an address. */
 export const sealOf = p => crypto.createHash('sha256').update(`classiccity:city:v1:${p.k}:${p.len}:${p.head}`).digest();
