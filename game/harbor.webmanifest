@@ -1,0 +1,17 @@
+{
+  "name": "Harbor Blocks",
+  "short_name": "Harbor Blocks",
+  "description": "Build your own 3D city. Play offline or sign in with a wallet to play on another device.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d2336",
+  "theme_color": "#0d2336",
+  "categories": ["games"],
+  "icons": [
+    { "src": "harbor-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "harbor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
