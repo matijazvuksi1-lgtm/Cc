@@ -40,6 +40,7 @@ function hud(dt) {
   }
   if ((hT2 -= dt) <= 0) {
     hT2 = 0.4;
+    if (touch) mobileStatus();
     const c = city,
       h = home();
     $('city').hidden = h && !G.b.length;
@@ -125,7 +126,7 @@ function hud(dt) {
     chainLive();
   }
   if ((mT -= dt) <= 0) {
-    mT = 0.12;
+    mT = touch ? 0.20 : 0.12;
     mini($('mm'), false, g.at);
   }
 }

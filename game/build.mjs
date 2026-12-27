@@ -52,6 +52,9 @@ const b64 = f => fs.readFileSync(f).toString('base64'),
   tex = k => path.join(here, 'textures', k + '.webp');
 const page = (style, scripts) =>
   read('page.html')
+    .replace('<!-- app -->', mode === 'online'
+      ? '<link rel="manifest" href="harbor.webmanifest">\n<link rel="apple-touch-icon" href="harbor-192.png">\n<link rel="icon" type="image/png" href="harbor-192.png">'
+      : '')
     .replace('<!-- fonts -->\n', '')
     .replace('<!-- source -->', () => source)
     .replace('<!-- style -->', () => style)
@@ -94,6 +97,8 @@ if (mode === 'single' || mode === 'artifact') {
   );
 }
 if (mode === 'online') {
+  for (const asset of ['harbor.webmanifest', 'harbor-192.png', 'harbor-512.png'])
+    fs.copyFileSync(path.join(here, asset), path.join(out, asset));
   const hash = createHash('sha256');
   const files = fs.readdirSync(out, { recursive: true }).sort()
     .filter(f => fs.statSync(path.join(out, f)).isFile())

@@ -80,37 +80,72 @@ let rt,
   W = 1,
   H = 1,
   zoom = 1;
-const FULL = Math.min(touch ? 1.75 : 2, devicePixelRatio || 1),
-  QL = [...new Set([1.5, 1.25, 1, 0.85, 0.7, 0.55].map(v => Math.min(v, FULL)))];
-let ql = Math.min(QL.length - 1, touch ? 1 : QL.length > 2 ? 1 : 0),
-  shEvery = 1;
+const hdrTarget = ren.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
+const FULL = Math.min(2, devicePixelRatio || 1),
+  QL = [...new Set([...(touch ? [2, 1.75] : []), 1.5, 1.25, 1, 0.85, 0.7, 0.55].map(v => Math.min(v, FULL)))];
+let ql = QL.length > 2 ? 1 : 0,
+  shEvery = 1,
+  graphicsMode = 'auto';
+const qualityIndex = v =>
+  Math.max(
+    0,
+    QL.findIndex(q => q <= v),
+  );
+function changeGraphics(mode, saveChoice = true) {
+  graphicsMode = mode;
+  const battery = mode === 'battery',
+    high = mode === 'high';
+  ql = qualityIndex(high ? 2 : battery ? 1 : 1.5);
+  bloom = aoOn = !battery;
+  shEvery = high ? 1 : battery ? 4 : 2;
+  sun.castShadow = !battery;
+  if (!saveChoice) return;
+  try {
+    localStorage.setItem('harbor-graphics', mode);
+  } catch {}
+  slow = cnt = good = tryAt = 0;
+  targets();
+}
+if (touch) {
+  let pref;
+  try {
+    pref = localStorage.getItem('harbor-graphics');
+  } catch {}
+  changeGraphics(['battery', 'high'].includes(pref) ? pref : 'auto', false);
+}
 const tgt = (w, h, o = {}) =>
-  new T.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: T.HalfFloatType, depthBuffer: false, ...o });
+  new T.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: hdrTarget, depthBuffer: false, ...o });
 function targets() {
   [rt, b1, b2, b3, b4, a1, a2].forEach(x => {
     x?.depthTexture?.dispose();
     x?.dispose();
   });
-  const w = Math.max(1, (W * QL[ql]) | 0),
-    h = Math.max(1, (H * QL[ql]) | 0),
+  // Bound GPU memory on large, high-DPI phones and tablets. Keep DOM text at native resolution.
+  const pixels = graphicsMode === 'battery' ? 480000 : graphicsMode === 'high' ? 2100000 : 1250000;
+  const ratio = touch ? Math.min(QL[ql], Math.sqrt(pixels / (W * H))) : QL[ql];
+  const output = touch ? Math.min(FULL, Math.max(1, ratio), Math.sqrt(2350000 / (W * H))) : FULL;
+  if (ren.getPixelRatio() !== output) ren.setPixelRatio(output);
+  const w = Math.max(1, (W * ratio) | 0),
+    h = Math.max(1, (H * ratio) | 0),
     dt = new T.DepthTexture(w, h, T.UnsignedIntType);
-  rt = tgt(w, h, { depthBuffer: true, samples: 4, depthTexture: dt });
-  b1 = tgt(w / 3, h / 3);
-  b2 = tgt(w / 3, h / 3);
-  b3 = tgt(w / 9, h / 9);
-  b4 = tgt(w / 9, h / 9);
-  a1 = tgt(w / 2, h / 2, { type: T.UnsignedByteType });
-  a2 = tgt(w / 2, h / 2, { type: T.UnsignedByteType });
+  rt = tgt(w, h, { depthBuffer: true, samples: touch && graphicsMode !== 'high' ? (aoOn ? 2 : 0) : 4, depthTexture: dt });
+  b1 = bloom ? tgt(w / 3, h / 3) : null;
+  b2 = bloom ? tgt(w / 3, h / 3) : null;
+  b3 = bloom ? tgt(w / 9, h / 9) : null;
+  b4 = bloom ? tgt(w / 9, h / 9) : null;
+  a1 = aoOn ? tgt(w / 2, h / 2, { type: T.UnsignedByteType }) : null;
+  a2 = aoOn ? tgt(w / 2, h / 2, { type: T.UnsignedByteType }) : null;
   mAO.uniforms.d.value = dt;
   mAO.uniforms.px.value.set(2 / w, 2 / h);
   mAB.uniforms.px.value.set(2 / w, 2 / h);
   mOut.uniforms.px.value.set(1 / w, 1 / h);
-  mOut.uniforms.sh.value = QL[ql] < FULL - 0.05 ? 0.4 : 0.22;
+  mOut.uniforms.sh.value = touch ? (graphicsMode === 'battery' ? 0 : 0.21) : QL[ql] < FULL - 0.05 ? 0.4 : 0.22;
 }
 function size() {
+  if (rt && W === innerWidth && H === innerHeight) return;
   W = innerWidth;
   H = innerHeight;
-  ren.setPixelRatio(FULL);
+  if (!touch) ren.setPixelRatio(FULL);
   ren.setSize(W, H, false);
   targets();
   cam.aspect = W / H;
@@ -149,9 +184,9 @@ function render() {
     bl(b3, b4, 0, 1.6);
   }
   o.a.value = rt.texture;
-  o.b.value = b1.texture;
-  o.b2.value = b4.texture;
-  o.ao.value = a2.texture;
+  o.b.value = bloom ? b1.texture : rt.texture;
+  o.b2.value = bloom ? b4.texture : rt.texture;
+  o.ao.value = aoOn ? a2.texture : rt.texture;
   o.ak.value = aoOn ? 0.92 : 0;
   o.k.value = bloom ? LOOK[0].bl + (LOOK[1].bl - LOOK[0].bl) * mix : 0;
   o.nt.value = mix;

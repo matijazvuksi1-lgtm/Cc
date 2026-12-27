@@ -51,13 +51,17 @@ function pickB(cx, cy) {
 function startPlace(id) {
   if (IN) closeRoom();
   shutAll();
+  clearInput();
   place1 = { id, t: null };
+  $('hud').classList.add('placing');
   $('pb').hidden = false;
   $('tools').hidden = true;
   $('talk').hidden = true;
 }
 function endPlace() {
+  clearInput();
   place1 = null;
+  $('hud').classList.remove('placing');
   $('pb').hidden = true;
   $('tools').hidden = false;
   gb.visible = gr.visible = false;
@@ -91,6 +95,7 @@ function drawPlace() {
       `${q.pop ? `${homePop(place1.id, 1, i, j)} people here.` : q.d}${d > 0 ? ` Neighbours: +${d} people.` : d < 0 ? ` Neighbours: ${d} people.` : ''}`,
   );
   put($('pbN'), q.n);
+  if (touch) $('pbY').disabled = !!er;
 }
 function inspect(b) {
   if (!b || place1) return;

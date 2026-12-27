@@ -139,10 +139,11 @@ function draw(dt) {
     camD = 92;
   }
   $('hud').hidden = dressing || !play;
+  const sideLook = touch ? W > H : W > 900;
   if (dressing) {
     pet.visible = false;
     look.copy(P.p);
-    camD += ((W > 900 ? 6.6 : 8) - camD) * Math.min(1, dt * 7);
+    camD += ((sideLook ? 6.6 : 8) - camD) * Math.min(1, dt * 7);
     P.dir = Math.PI * 0.25 + Math.sin(t * 0.7) * 0.7;
   }
   cam.position.copy(look).addScaledVector(CD, camD * (dressing ? 1 : zoom));
@@ -154,7 +155,7 @@ function draw(dt) {
     }
   }
   cam.lookAt(look.x, look.y + 1, look.z);
-  if (dressing) W > 900 ? cam.setViewOffset(W, H, W * 0.2, 0, W, H) : cam.setViewOffset(W, H, 0, H * 0.25, W, H);
+  if (dressing) sideLook ? cam.setViewOffset(W, H, W * 0.2, 0, W, H) : cam.setViewOffset(W, H, 0, H * 0.25, W, H);
   else if (!play && W > 900) cam.setViewOffset(W, H, -W * 0.17, 0, W, H);
   else cam.clearViewOffset();
   cam.updateMatrixWorld();

@@ -43,8 +43,10 @@ const browser = await chromium.launch({
 });
 const bad = [];
 const wallets = new Map();
-async function player(name, path = '/') {
-  const page = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
+async function player(name, path = '/', mobile = false) {
+  const page = await browser.newPage(
+    mobile ? { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true } : { viewport: { width: 640, height: 400 } },
+  );
   page.on('pageerror', e => {
     bad.push(name + ': ' + e.message);
     console.error(e);
@@ -97,10 +99,11 @@ async function player(name, path = '/') {
   await page.evaluate(() => {
     __y.ren.render = () => {};
   });
-  await page.click('#walletStart');
+  const press = selector => (mobile ? page.tap(selector) : page.click(selector));
+  await press('#walletStart');
   if (first) {
     await page.fill('input[name=username]', name);
-    await page.click('button[type=submit]');
+    await press('button[type=submit]');
   }
   await until(name + ' signed in', () => page.evaluate(() => __y.N.ready && !document.querySelector('#hud').hidden), 20000).catch(
     async e => {
@@ -150,8 +153,117 @@ const drive = p =>
     await new Promise(r => setTimeout(r, 800));
     return y.G.rc ? y.G.rc[1] : document.querySelector('#msg').textContent;
   });
+// Use browser touch events so the canvas, pointer capture and DOM controls interact as on a phone.
+async function testPhone() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  page.on('pageerror', e => bad.push('phone: ' + e.message));
+  page.on('console', m => m.type() === 'error' && bad.push('phone: ' + m.text()));
+  await page.goto(URL0);
+  await page.waitForSelector('#play:enabled', { timeout: 90000 });
+  await page.waitForSelector('#harborHero h1');
+  // Skip expensive software rasterization while exercising the update loop, just as on desktop.
+  await page.evaluate(() => {
+    __y.ren.render = () => {};
+  });
+  await page.fill('#nick', 'Harbor');
+  await page.tap('#play');
+  await page.waitForSelector('#stick');
+  assert.equal(await page.evaluate(() => __y.G.name), 'Harbor');
+  const session = await page.context().newCDPSession(page);
+  const manifest = await session.send('Page.getAppManifest');
+  assert.equal(JSON.parse(manifest.data).display, 'standalone');
+  assert.deepEqual(
+    manifest.errors.filter(err => err.critical),
+    [],
+  );
+  const touch = (type, points = []) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })),
+    });
+  const stick = await page.locator('#stick').boundingBox();
+  const x = stick.x + stick.width / 2,
+    y = stick.y + stick.height / 2;
+  await touch('touchStart', [[x, y]]);
+  await touch('touchMove', [[x + 39, y]]);
+  await page.waitForFunction(() => __y.mv.x > 0.5);
+  await touch('touchCancel');
+  await page.waitForFunction(() => !__y.mv.x && !__y.mv.y);
+  await touch('touchStart', [
+    [155, 390],
+    [235, 390],
+  ]);
+  await touch('touchMove', [
+    [100, 390],
+    [290, 390],
+  ]);
+  await touch('touchEnd');
+  assert.equal(await page.evaluate(() => __y.zoomU), 0.6);
+  assert.ok(await page.locator('#ins').isHidden());
+  await page.tap('#ecoB');
+  await page.tap('[data-mode="battery"]');
+  assert.deepEqual(await page.evaluate(() => __y.q), [1, 4, false, false, false]);
+  await page.tap('[data-mode="high"]');
+  assert.deepEqual(await page.evaluate(() => __y.q), [2, 1, true, true, true]);
+  await page.tap('[data-mode="auto"]');
+  assert.equal(await page.evaluate(() => window.localStorage.getItem('harbor-graphics')), 'auto');
+  await page.tap('#displayPrefs > button');
+  assert.equal(await page.evaluate(() => __y.zoomU), 1);
+  await page.evaluate(() => {
+    Object.assign(__y.G.res, { wood: 30, stone: 20 });
+  });
+  const select = async () => {
+    await page.tap('#bB');
+    await page.tap('#cards [data-id="house"]');
+    await page.waitForSelector('#pb');
+  };
+  await select();
+  await touch('touchStart', [[120, 345]]);
+  await touch('touchMove', [[231, 400]]);
+  await touch('touchEnd');
+  assert.ok(await page.evaluate(() => __y.place1.t && !__y.G.b.length));
+  await page.tap('#pbX');
+  await page.waitForSelector('#pb', { state: 'hidden' });
+  assert.equal(await page.evaluate(() => __y.G.b.length), 0);
+  await select();
+  await page.touchscreen.tap(205, 431);
+  await page.tap('#pbY:enabled');
+  assert.deepEqual(await page.evaluate(() => __y.G.b.map(b => b.id)), ['house']);
+  for (const [width, height] of [
+    [844, 390],
+    [320, 568],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(w => window.innerWidth === w, width);
+    const ok = await page.evaluate(() => {
+      const rects = ['stick', 'dash', 'tools', 'res', 'ecoB', 'mm', 'goal'].map(id => document.getElementById(id).getBoundingClientRect());
+      return rects.every(
+        (r, i) =>
+          r.width >= 44 &&
+          r.height >= 44 &&
+          r.left >= 0 &&
+          r.right <= window.innerWidth &&
+          r.top >= 0 &&
+          r.bottom <= window.innerHeight &&
+          rects.slice(i + 1).every(b => b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top),
+      );
+    });
+    assert.ok(ok, 'Visible, separate controls at ' + width + '×' + height);
+  }
+  await page.tap('#mm');
+  await page.tap('#mapX');
+  await page.tap('#lB');
+  await page.tap('#lkX');
+  await page.tap('#togB');
+  await page.tap('#socX');
+  await page.close();
+  console.log('ok    phone movement, pinch, graphics, construction, menus and rotation');
+}
 try {
   await until('the server answers', up);
+  await testPhone();
   // nonsense from strangers must not take the server down
   const raw = text =>
     new Promise(y => {
@@ -199,7 +311,7 @@ try {
   assert.deepEqual(await look.evaluate(() => [__y.G.name, __y.G.b.length, __y.N.uid]), ['Solo', 1, null]);
   console.log('ok    offline mode saves a city and reopens without a network');
   await look.close();
-  const a = await player('Ada'),
+  const a = await player('Ada', '/', true),
     b = await player('Bruno');
   await until('both are in the same world', () => a.evaluate(() => __y.N.lobby.length === 2));
   assert.notEqual(await a.evaluate(() => __y.G.k), await b.evaluate(() => __y.G.k));
