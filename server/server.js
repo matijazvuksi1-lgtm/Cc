@@ -12,10 +12,12 @@ import { checkPlayer, checkBlocks, HEX, isObj } from './rules.js';
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
+import { vaultReader } from './reward-vault.js';
 import { tokenShop } from './token-shop.js';
 import { demoConfig, simulateSOLC } from './solc-demo.js';
 const env = process.env;
 const publicDemo = demoConfig(env);
+const readVault = vaultReader(env, publicDemo);
 const PORT = +(env.PORT || 8080),
   HOST = env.HOST || (env.RAILWAY_ENVIRONMENT || env.RENDER ? '0.0.0.0' : '127.0.0.1');
 const ROOT = path.join(import.meta.dirname, '..');
@@ -210,6 +212,7 @@ setInterval(() => {
 async function ask(w, m) {
   const mine = world.wallets[w.id],
     city = world.players[w.id];
+  if (m.q === 'reward-vault') return readVault(w,mine);
   if (m.q === 'token-shop') return shop(w, mine, m);
   if (m.q === 'solc-demo') return { config: publicDemo, ...simulateSOLC(w, m.action) };
   if (m.q === 'race') {

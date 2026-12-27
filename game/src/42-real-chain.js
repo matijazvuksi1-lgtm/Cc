@@ -131,7 +131,7 @@ function realTab(B) {
         ),
       ),
     );
-  L.unshift(tokenPanel(wa));
+  L.unshift(tokenPanel(wa), rewardPreview(), claimPanel(wa));
   if (wa) {
     L.push(
       el('h3', {}, 'Seal your city'),

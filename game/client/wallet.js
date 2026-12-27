@@ -49,6 +49,17 @@
         return { err: why(e) };
       }
     },
+    async claimReward(from,tx) {
+      try {
+        if (now?.account.address !== from) await connect(localStorage.getItem('classic-wallet') || '');
+        if (now?.account.address !== from) return {err:'Switch to the linked account first.'};
+        const send=now.w.features['solana:signAndSendTransaction'];
+        if (!send) return {err:'This wallet cannot submit Solana mainnet claims.'};
+        const [result]=await send.signAndSendTransaction({account:now.account,chain:'solana:mainnet',transaction:un64(tx)});
+        if (!result?.signature) throw new Error('missing signature');
+        return {note:'Submitted. Check your wallet history for confirmation before trying again.'};
+      }catch{return {err:'Status unknown. Check your wallet history before retrying.'};}
+    },
     async sign(from, tx) {
       try {
         if (now?.account.address !== from) await connect(localStorage.getItem('classic-wallet') || '');
