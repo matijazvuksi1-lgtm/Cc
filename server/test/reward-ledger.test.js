@@ -28,11 +28,12 @@ test('claims require a fresh linked signature and respect a shared daily ceiling
   assert.equal(open().status(p.address, 1).earned, '15');
   const bad = q.sign(a.challenge(s, p.address, 1));
   assert.throws(() => a.request(s, p.address, 1, bad));
+  const other = {};
+  const limited = q.sign(a.challenge(other, q.address, 1));
   const signature = p.sign(a.challenge(s, p.address, 1));
   const id = a.request(s, p.address, 1, signature);
   assert.throws(() => a.request(s, p.address, 1, signature));
   assert.equal(open().status(p.address, 1).pending, id);
-  const limited = q.sign(a.challenge(s, q.address, 1));
-  assert.throws(() => a.request(s, q.address, 1, limited));
+  assert.throws(() => a.request(other, q.address, 1, limited));
   assert.equal(a.status(q.address, 1).earned, '15');
 });

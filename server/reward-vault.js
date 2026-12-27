@@ -1,16 +1,14 @@
 // One dedicated SPL account per recipient. Only approve amounts ALREADY earned.
 // Never delegate future rewards. An approved delegate can spend the allowance outside the game.
 import bs58 from 'bs58';
-const MAINNET = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+import { MAINNET, SPL } from './rush-assets.js';
 const PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const final = { commitment: 'finalized' };
 function check(ok) {
   if (!ok) throw new Error('Vault check failed');
 }
-export function vaultReader(
-  env,
-  config,
-  rpc = async (method, params = []) => {
+export function rewardRpc(env) {
+  return async (method, params = []) => {
     const url = new URL(env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com');
     check(url.protocol === 'https:');
     const r = await fetch(url, {
@@ -23,8 +21,9 @@ export function vaultReader(
     const j = await r.json();
     check(j.id === 1 && !j.error);
     return j.result;
-  },
-) {
+  };
+}
+export function vaultReader(env, config, rpc = rewardRpc(env)) {
   const { reference: mint, treasury } = config;
   return async function vault(w, payer) {
     if (!payer || !env.REWARD_VAULTS) return { paused: true };
@@ -48,6 +47,7 @@ export function vaultReader(
         decimals = info.decimals;
       check(
         info.isInitialized &&
+          (config.decimals === undefined || (meta.owner === SPL && decimals === config.decimals)) &&
           Number.isInteger(decimals) &&
           decimals >= 0 &&
           decimals <= 12 &&
@@ -67,7 +67,7 @@ export function vaultReader(
           a.owner === treasury &&
           a.state === 'initialized',
       );
-      if (!a.delegate || a.delegatedAmount?.amount === '0') return { empty: true };
+      if (!a.delegate || a.delegatedAmount?.amount === '0') return { empty: true, depleted: a.tokenAmount?.amount === '0' };
       check(a.delegate === payer && a.delegatedAmount.decimals === decimals);
       const amount = BigInt(a.delegatedAmount.amount);
       check(amount > 0n && amount === BigInt(a.tokenAmount.amount) && String(amount) === row.units);
@@ -75,6 +75,7 @@ export function vaultReader(
       if (target)
         check(
           target.owner === meta.owner &&
+            target.data.parsed.type === 'account' &&
             target.data.parsed.info.owner === payer &&
             target.data.parsed.info.mint === mint &&
             target.data.parsed.info.state === 'initialized',

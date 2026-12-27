@@ -1,17 +1,13 @@
-# Harbor Blocks · SOLC sandbox
+# Rush Harbor · Currency guide
 
-Harbor Blocks is a modified version of Classic City. The simulation runs on the multiplayer server even if the chain is offline. No wallet is needed to test it.
+Open **Your city → Wallet & shop** to see the RUSH mint and the workshop badge. **Your city → Building rewards** shows RUSH and cbBTC in sats. Payouts start paused. See the [funding and claim guide](../server/REWARDS.md) before enabling rewards.
 
-1. Select **Connect wallet / SOLC test** on the welcome screen or **Together → Real chain** in the game.
-2. Select **Start SOLC test**. The test wallet starts with 10 simulated units.
-3. Select **Test creator fees +5**. This credits five simulated units to the test pool.
-4. Buy the test workshop for two units, simulate a one-unit reward, then test withdrawal. The final test wallet holds nine units and the pool holds six.
-5. Refresh to start over. No purchases, rewards, or balances are saved. The test workshop does not appear in the city.
+The city has its own fixed supply of play SOLC. The online shop uses real RUSH on Solana. You can play offline without a wallet, purchases or payouts.
 
-The test never asks for a signature. The separate wallet link signs an identity message. Existing city seals are separate blockchain transactions that can cost fees. Skip them during tests.
+The older test workshop is now a server test fixture. It has no player-facing menu. To exercise the simulation without any real funds, run the following command from the repository root.
 
-## Railway
+```sh
+node --test server/test/solc-demo.test.js
+```
 
-The defaults are in server/solc-demo.js. To change the reference after launch, open the service variables, set PROJECT_TOKEN_MINT to the new public Solana mint and deploy. TREASURY_ADDRESS is the public receiving address. Both are displayed under **Treasury and project settings**. Never enter private keys in either field.
-
-Changing the reference does not redirect fees. The planned 100% allocation concerns available creator revenue only. No Pump.fun integration, bridge, fee collection, reward debt or actual transfers are enabled. The browser's play balance is never redeemable. Live payments need a verified native network, compatible wallet, authoritative purchase and reward records, funded reserves and separate payout approval.
+The test reference in `PROJECT_TOKEN_MINT` only affects the old fixture. Changing it cannot launch a coin, collect creator fees, change the live shop or change payout currencies.

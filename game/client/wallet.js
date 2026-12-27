@@ -93,6 +93,20 @@
         return { err: why(e) };
       }
     },
+    async requestReward(from, text) {
+      try {
+        if (now?.account.address !== from) await connect(localStorage.getItem('classic-wallet') || '');
+        if (now?.account.address !== from) return { err: 'Switch to your linked wallet.' };
+        if (!text.startsWith('Rush Harbor reward request\nSolana mainnet\n') || !text.includes('\nRecipient ' + from + '\n'))
+          return { err: 'Could not verify the request.' };
+        const [result] = await now.w.features['solana:signMessage'].signMessage({
+          account: now.account, message: new TextEncoder().encode(text),
+        });
+        return { sig: hex(result.signature) };
+      } catch (e) {
+        return { err: why(e) };
+      }
+    },
     async claimReward(from,tx) {
       try {
         if (now?.account.address !== from) await connect(localStorage.getItem('classic-wallet') || '');

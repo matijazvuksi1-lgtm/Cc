@@ -1,4 +1,4 @@
-# Harbor Blocks
+# Rush Harbor
 
 **Build a city on your own block of a shared 3D world. Free, open source, in your browser.** In step with [Solana Classic](https://solanaclassic.io).
 
@@ -15,7 +15,9 @@
 - **A closed economy.** 10,000,000 SOLC of play money, and none is ever made up.
 - **A public notary.** One small transaction can prove that thousands of files existed at a given time.
 
-This is an unofficial fan project. SOLC inside the game is play money.
+This is an unofficial fan project. City SOLC is play money. The online workshop badge costs **0.01 RUSH** on Solana. The RUSH and cbBTC reward pools start paused.
+
+See the [shop and building rewards guide](server/REWARDS.md) for the public token addresses, funding, eligibility and manual claims. Each check-in covers up to one hour. The game displays cbBTC in sats.
 
 ## Play
 

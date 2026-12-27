@@ -2076,3 +2076,24 @@ select {
   #atlas:has(#atlasQuery:focus) footer { display:none; }
 }
 
+
+/* Wallet totals use distinct labels as well as color. */
+#socB > .cd { margin-block: 12px; }
+#socB .root { user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+#buildingRewards { scroll-margin-block: 12px; }
+.harborFunds { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 14px 0; }
+.harborFunds .fund {
+  --asset: #6de6ce;
+  padding: clamp(10px,2.4vw,16px);
+  border-radius: 12px;
+  background: linear-gradient(130deg,#0f3838,#0b2128);
+  border: 1px solid #29625b;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.harborFunds .sats { --asset: #ffcd7d; background: linear-gradient(130deg,#3b3024,#222729); border-color: #725333; }
+.harborFunds .fund span { font-size: 14px; color: var(--asset); }
+.harborFunds .fund strong { display: block; font-size: clamp(19px,4.7vw,27px); margin: 6px 0; color: #fff; font-variant-numeric: tabular-nums; }
+.harborFunds .fund small { display: inline-block; font-size: 13px; font-weight: 700; color: var(--asset); }
+.harborFunds .fund button { margin: 8px 0 0; width: 100%; padding-inline: 5px; }
+@media (max-width: 345px) { .harborFunds { grid-template-columns: 1fr; } }

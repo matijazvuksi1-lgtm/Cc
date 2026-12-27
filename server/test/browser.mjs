@@ -114,11 +114,14 @@ async function player(name, path = '/', mobile = false) {
   if (name === 'Ada' && first) {
     await page.click('#ecoB');
     await page.getByRole('button', { name: 'Wallet & shop' }).click();
-    await page.getByRole('button', { name: 'View game currency' }).click({ timeout: 15000 });
-    await page.getByText(process.env.PROJECT_TOKEN_MINT || 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC').waitFor();
-    await page.getByText('Building rewards · Preview').waitFor();
-    await page.getByText('Approved rewards · Solana').waitFor();
-    console.log('ok    wallet shortcut and Solana token shop');
+    await page.getByText('SATqS9DYpLQsM2z51P4QCoqJRHa5wboV4qjJerJRUSH').waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Review workshop badge · 0.01 RUSH' }).waitFor();
+    await page.getByText('0 RUSH', { exact: true }).waitFor();
+    await page.getByText('0 sats', { exact: true }).waitFor();
+    await page.getByText('Rewards are paused.', { exact: false }).waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Check in for 1 hour' }).isDisabled());
+    assert.equal(await page.getByRole('button', { name: 'Review and sign claim' }).count(), 0);
+    console.log('ok    RUSH shop and unfunded building rewards');
     await page.click('#socX');
   }
   return page;
@@ -161,6 +164,10 @@ async function testPhone() {
   await page.goto(URL0);
   await page.waitForSelector('#play:enabled', { timeout: 90000 });
   await page.waitForSelector('#harborHero h1');
+  assert.equal(await page.title(), 'Rush Harbor');
+  assert.equal(await page.textContent('#harborHero h1'), 'Rush Harbor');
+  const app = await page.evaluate(() => fetch('/harbor.webmanifest').then(r => r.json()));
+  assert.deepEqual([app.name, app.short_name], ['Rush Harbor', 'Rush Harbor']);
   // Skip expensive software rasterization while exercising the update loop, just as on desktop.
   await page.evaluate(() => {
     __y.ren.render = () => {};
@@ -364,6 +371,7 @@ try {
   for (const p of ['/../package.json', '/%2e%2e/server/server.js', '/.env']) assert.equal((await fetch(URL0 + p)).status, 404);
   const look = await (await browser.newContext()).newPage();
   await look.goto(URL0);
+  assert.equal(await look.textContent('#start h1'), 'Rush Harbor');
   await look.waitForSelector('#play:not([disabled])', { timeout: 90000 });
   await look.evaluate(() => {
     __y.ren.render = () => {};
@@ -481,6 +489,13 @@ try {
   await d.waitForSelector('#atlas', { state: 'hidden' });
   assert.deepEqual(await d.evaluate(() => [__y.N.uid, __y.G.b.length, __y.G.name]), [id, houses, 'Ada']);
   assert.deepEqual(await d.evaluate(() => [__y.G.res.wood, __y.G.rewardPreview.saved]), [78, 17]);
+  await d.click('#ecoB');
+  await d.getByRole('button', { name: 'Building rewards' }).click();
+  await d.getByText('0 RUSH', { exact: true }).waitFor();
+  await d.getByText('0 sats', { exact: true }).waitFor();
+  assert.ok(!(await d.textContent('#buildingRewards')).includes('17 city'));
+  await d.click('#socX');
+  console.log('ok    old browser estimates give no real rewards');
   assert.equal(await d.evaluate(() => JSON.parse(window.localStorage.getItem('harbor-offline-v1')).name), 'Offline');
   console.log('ok    signed wallet restored its buildings and name in a new browser');
   await d.close();

@@ -224,3 +224,21 @@ export function checkSave(d, harbor) {
     return 'invalid city';
   }
 }
+
+// A player publishes a layout, never a trusted income or wallet balance.
+// Snapshot only completed income plots that the operator independently verified.
+const rewardTypes = new Set(['house', 'rows', 'tower', 'farm', 'cafe', 'shop', 'arena', 'gallery', 'school', 'clinic', 'docs', 'launch', 'faucet']);
+export function rewardPlots(city, reviewed = []) {
+  const allowed = new Set((Array.isArray(reviewed) ? reviewed : []).map(row => JSON.stringify(row)));
+  const seen = new Set(), candidates = [], verified = [];
+  for (const [type, i, j, level] of city?.b || []) {
+    if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i) > 22 || Math.abs(j) > 22 ||
+        ![1, 2, 3, 4].includes(level) || !rewardTypes.has(type) || (type === 'launch' && !city.tk)) continue;
+    const plot = [type, i, j], key = i + ',' + j;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push(plot);
+    if (allowed.has(JSON.stringify(plot))) verified.push(plot);
+  }
+  return { candidates, verified };
+}

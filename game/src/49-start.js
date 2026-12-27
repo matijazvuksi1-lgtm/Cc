@@ -190,7 +190,7 @@ function boot(d) {
   if (touch) {
     document.documentElement.classList.add('mobile');
     const title = $('start').querySelector('h1');
-    title.innerHTML = 'Harbor <span>Blocks</span>';
+    title.innerHTML = 'Rush <span>Harbor</span>';
     $('harborHero').append(title);
     $('harborHero').hidden = false;
     $('offlineMode').after($('back'));
