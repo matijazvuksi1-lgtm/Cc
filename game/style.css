@@ -1604,6 +1604,9 @@ select {
   --bottom: max(12px,env(safe-area-inset-bottom));
 }
 .mobile body { background:#0d2336; overscroll-behavior:none; }
+.mobile :is(#c, .hud, .over) {
+  width:var(--view-w); height:var(--view-h); right:auto; bottom:auto;
+}
 .mobile button { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
 .mobile button:active:not(:disabled) { filter:brightness(1.13); }
 .mobile #start {
@@ -1642,17 +1645,15 @@ select {
 .mobile #start .fine { margin-top:0; font-size:12px; color:#a0bfce; }
 .mobile #start a { color:#9feadf; }
 .mobile #loginStatus { margin:12px auto; font-size:15px; }
-@media (orientation:landscape) {
-  .mobile #start { flex-direction:row-reverse; }
-  .mobile #harborHero { min-width:38vw; min-height:100%; background:transparent; }
-  .mobile #harborHero h1 { font-size:min(7vw,12vh); padding:0; }
-  .mobile #start .in {
-    width:min(45%,470px); align-self:stretch; overflow:auto; border:0; border-right:1px solid #78b4b9;
-    border-radius:0 24px 24px 0; display:flex; flex-direction:column; justify-content:safe center;
-    padding:var(--top) 14px var(--bottom) var(--left);
-  }
-  .mobile #start .in > * { width:100%; flex:none; }
+.mobile.landscape #start { flex-direction:row-reverse; }
+.mobile.landscape #harborHero { min-width:38vw; min-height:100%; background:transparent; }
+.mobile.landscape #harborHero h1 { font-size:min(6.6vw,var(--view-h) * .12); padding:0 var(--right) 0 0; }
+.mobile.landscape #start .in {
+  width:clamp(min(56%,calc(250px + var(--left))),45%,470px); align-self:stretch; overflow:auto; border:0; border-right:1px solid #78b4b9;
+  border-radius:0 24px 24px 0; display:flex; flex-direction:column; justify-content:safe center;
+  padding:var(--top) 14px var(--bottom) var(--left);
 }
+.mobile.landscape #start .in > * { width:100%; flex:none; }
 @media (max-height:680px) {
   .mobile #start .mode { min-height:56px; padding:7px 12px; font-size:18px; }
   .mobile #start .mode small { font-size:13px; }
@@ -1712,7 +1713,7 @@ select {
 .mobile #goal i { background:var(--ok); }
 .mobile #tools {
   bottom:var(--bottom); left:50%; transform:translateX(-50%); flex-direction:row; flex-wrap:nowrap;
-  width:max-content; max-width:calc(100vw - var(--left) - var(--right)); gap:2px; padding:4px; align-items:stretch;
+  width:max-content; max-width:calc(var(--view-w) - var(--left) - var(--right)); gap:2px; padding:4px; align-items:stretch;
   border-radius:20px; justify-content:center;
 }
 .mobile #tools button {
@@ -1777,13 +1778,11 @@ select {
 .mobile #talk #ch { flex:1; font-size:16px; }
 .mobile #talk #emo { display:none; }
 .mobile .placing :is(#br,#goal,#mm,#chatToggle,#log),.mobile .racing :is(#tr,#goal,#chatToggle),.mobile .in :is(#mm,#dash) { display:none; }
-.mobile #pb { left:auto; right:var(--right); bottom:var(--bottom); width:min(340px,100vw - var(--right) - var(--left)); padding:12px; }
+.mobile #pb { left:auto; right:var(--right); bottom:var(--bottom); width:min(340px,var(--view-w) - var(--right) - var(--left)); padding:12px; }
 .mobile #pb { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:9px; }
 .mobile #pb :is(#plotHelp,b,p) { grid-column:1 / -1; }
 .mobile #pb button { min-height:46px; width:100%; padding:6px; margin:0; }
-@media (orientation:portrait) {
-  .mobile #pb { left:var(--left); margin-inline:auto; }
-}
+.mobile:not(.landscape) #pb { left:var(--left); margin-inline:auto; }
 .mobile #pb button:disabled { background:#476077; color:#c7dce5; border-color:#516b83; }
 .mobile #pb b { font-size:19px; }
 .mobile #pb p { min-height:0; margin:3px 0 10px; font-size:14px; }
@@ -1798,28 +1797,41 @@ select {
   .mobile #res:has(#r_stone:not([hidden])) span { display:none; }
   .mobile #goal { font-size:14px; }
 }
-@media (orientation:landscape) {
-  .mobile .hud { --shelf:calc(var(--bottom) + 5px); --pad:clamp(90px,27vh,122px); --map:clamp(62px,19vh,82px); }
-  .mobile #res { max-width:min(320px,34vw); }
-  .mobile #res span { display:none; }
-  .mobile .many #res div { flex-direction:column; gap:1px; justify-content:center; }
-  .mobile .many #res b { font-size:12px; }
-  .mobile #goal { left:calc(var(--left) + min(320px,34vw) + 9px); top:var(--top); right:calc(var(--right) + 90px); font-size:14px; }
-  .mobile #tools { max-width:calc(100vw - 245px - var(--left) - var(--right)); }
-  .mobile #tools button { width:65px; height:49px; }
-  .mobile #msg { bottom:calc(var(--bottom) + 72px); max-width:44vw; font-size:13px; }
-  .mobile .placing #msg { left:35%; bottom:calc(var(--bottom) + 72px); max-width:33vw; }
-  .mobile #pb { right:var(--right); max-width:44vw; padding:8px 12px; }
-  .mobile .placing #stick { bottom:var(--shelf); }
-  .mobile #br { flex-direction:row-reverse; gap:14px; }
-  .mobile #br:has(#act:not([hidden])) { flex-direction:column-reverse; align-items:flex-end; }
-  .mobile #dash { width:69px; height:69px; }
-  .mobile #chatToggle { left:var(--left); top:calc(var(--top) + 54px); }
-  .mobile #hB { right:auto; left:calc(var(--left) + 51px); top:calc(var(--top) + 54px); }
-  .mobile #log { top:calc(var(--top) + 105px); width:25vw; }
-  .mobile #talk { right:auto; width:min(400px,65vw); }
-  .mobile #boss { top:calc(var(--top) + 76px); }
+.mobile.landscape .hud {
+  --shelf:calc(var(--bottom) + 4px);
+  --pad:clamp(78px,var(--view-h) * .26,122px);
+  --map:clamp(46px,var(--view-h) * .19,82px);
+  --dash-size:clamp(52px,var(--view-h) * .18,70px);
+  --bar-start:calc(var(--left) + var(--pad) + 16px);
+  --bar-end:calc(var(--right) + var(--dash-size) + 16px);
 }
+.mobile.landscape #res { max-width:min(320px,var(--view-w) * .34); }
+.mobile.landscape #res span { display:none; }
+.mobile.landscape .many #res div { flex-direction:column; gap:1px; justify-content:center; }
+.mobile.landscape .many #res b { font-size:12px; }
+.mobile.landscape #goal { left:calc(var(--left) + min(320px,var(--view-w) * .34) + 9px); top:var(--top); right:calc(var(--right) + 90px); font-size:14px; }
+.mobile.landscape #tools {
+  left:var(--bar-start); right:var(--bar-end); transform:none; margin-inline:auto;
+  max-width:calc(var(--view-w) - var(--bar-start) - var(--bar-end));
+  justify-content:safe center; overflow-x:auto; touch-action:pan-x; pointer-events:auto; scrollbar-width:none;
+}
+.mobile.landscape #tools button { width:65px; min-height:46px; height:49px; font-size:clamp(11px,1.55vw,12px); }
+.mobile.landscape #tools #togB { min-width:56px; }
+.mobile.landscape #msg { bottom:calc(var(--bottom) + 72px); max-width:calc(var(--view-w) * .44); font-size:13px; }
+.mobile.landscape .placing #msg { left:35%; bottom:calc(var(--bottom) + 72px); max-width:33vw; }
+.mobile.landscape #pb { right:var(--right); max-width:calc(var(--view-w) * .44); padding:8px 12px; }
+.mobile.landscape .placing #stick { bottom:var(--shelf); }
+/* Keep Dash at the bottom, so contextual actions grow above the tool strip. */
+.mobile.landscape #br { flex-direction:column; gap:9px; }
+.mobile.landscape #dash { width:var(--dash-size); height:var(--dash-size); min-height:var(--dash-size); font-size:12px; }
+.mobile.landscape #dash .mi { width:42%; height:42%; }
+.mobile.landscape #act { min-height:44px; padding:6px 12px; font-size:14px; }
+.mobile.landscape #mm { top:calc(var(--top) + 55px); }
+.mobile.landscape #chatToggle { left:var(--left); top:calc(var(--top) + 54px); }
+.mobile.landscape #hB { right:auto; left:calc(var(--left) + 51px); top:calc(var(--top) + 54px); }
+.mobile.landscape #log { top:calc(var(--top) + 105px); width:25vw; }
+.mobile.landscape #talk { right:auto; width:min(400px,65vw); }
+.mobile.landscape #boss { top:calc(var(--top) + 76px); }
 
 /* Thumb-sized menus. Keep the primary action visible as long lists scroll. */
 .mobile .over:not(#start) {
@@ -1827,7 +1839,7 @@ select {
   padding:var(--top) 0 0;
 }
 .mobile .over:not(#start) > .card {
-  width:min(600px,100%); max-height:calc(100vh - var(--top)); max-height:calc(100dvh - var(--top));
+  width:min(600px,100%); max-height:calc(var(--view-h) - var(--top));
   padding:18px max(16px,var(--right)) calc(var(--bottom) + 10px) max(16px,var(--left));
   border:1px solid var(--edge); border-bottom:0; border-radius:24px 24px 0 0;
   overflow:auto; overscroll-behavior:contain; touch-action:auto; scroll-padding-top:72px;
@@ -1897,15 +1909,13 @@ select {
 .mobile #socB .root { user-select:text; -webkit-user-select:text; }
 .mobile dialog { max-height:84dvh; overflow:auto; touch-action:auto; }
 .mobile #lk.over { background:transparent; }
-.mobile #lk.over > .card { max-height:48vh; max-height:48dvh; }
-.mobile #ins.over > .card { max-height:72vh; }
+.mobile #lk.over > .card { max-height:calc(var(--view-h) * .48); }
+.mobile #ins.over > .card { max-height:calc(var(--view-h) * .72); }
 .mobile #ins .btns { gap:6px; }
 .mobile #ins .btns button { flex:1; padding:9px; }
-@media (orientation:landscape) {
-  .mobile #lk.over { place-items:center end; padding:0; }
-  .mobile #lk.over > .card { width:46vw; max-height:100dvh; border-radius:22px 0 0 22px; }
-  .mobile #pan.over > .card,.mobile #soc.over > .card { width:min(820px,100%); }
-}
+.mobile.landscape #lk.over { place-items:center end; padding:0; }
+.mobile.landscape #lk.over > .card { width:calc(var(--view-w) * .46); max-height:var(--view-h); border-radius:22px 0 0 22px; }
+.mobile.landscape #pan.over > .card,.mobile.landscape #soc.over > .card { width:min(820px,100%); }
 @media (max-width:359px) {
   .mobile #res span { display:none; }
   .mobile .inventory { grid-template-columns:1fr; }
