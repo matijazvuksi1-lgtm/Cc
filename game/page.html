@@ -17,7 +17,7 @@
   <div class="tag" id="tag" hidden></div><div class="tag site" id="s0" hidden></div><div class="tag site" id="s1" hidden></div><div class="tag site" id="s2" hidden></div>
   <div id="res"></div><div id="city" hidden></div><button id="poB" aria-label="Proof of History"><i id="poR"></i><span id="poS"></span><span id="poE"></span><span id="poH"></span></button><canvas id="mm" width="200" height="200" role="button" aria-label="Open the map"></canvas>
   <div id="goal" role="status"><span></span><div><i></i></div></div>
-  <div id="tr"><button id="togB">Together<small id="togN">Solo</small></button><button id="ecoB">Your city</button></div>
+  <div id="tr"><button id="worldB" aria-haspopup="dialog" aria-controls="atlas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20M4 6q8 4 16 0M4 18q8-4 16 0"/></svg><span>World</span></button><button id="togB">Together<small id="togN">Solo</small></button><button id="ecoB">Your city</button></div>
   <div id="boss" hidden>Cluster restart: 80% of the stake<div><i></i></div></div>
   <div id="race" hidden><b></b><span></span></div>
   <div id="msg"></div><div id="names"></div><div class="tag bub" id="me" hidden></div><div class="tag bub" id="bub2" hidden></div><div id="ev" hidden></div><button id="hB" hidden>Go home</button>
@@ -61,6 +61,35 @@
 <div class="over" id="soc" hidden><div class="card" role="dialog" aria-labelledby="socH"><h2 id="socH">Together</h2><div id="tabs"></div><div id="socB"></div><div class="btns"><button id="socX">Close</button></div></div></div>
 <div class="over" id="lk" hidden><div class="card" role="dialog" aria-labelledby="lkH"><h2 id="lkH">Your look</h2><div class="form"><input id="nm" maxlength="16" aria-label="Your name in the game" autocomplete="off"></div><p class="fine" id="lkL"></p><div id="lkB"></div><div class="btns"><button class="go" id="lkX">Done</button><button id="lkR">Surprise me</button></div></div></div>
 <div class="over" id="sk" hidden><div class="card" role="dialog" aria-labelledby="skH"><h2 id="skH"></h2><p>Stop the needle in the green part.</p><div id="skT"><i id="skZ"></i><i id="skN"></i></div><div class="btns"><button class="go" id="skB">Now<small class="key"> · Space</small></button><b id="skP"></b></div></div></div>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+  <header>
+    <div><h2 id="atlasTitle">World</h2><small id="atlasCount"></small></div>
+    <form id="atlasFind" role="search">
+      <input id="atlasQuery" type="search" autocomplete="off" spellcheck="false" maxlength="24" placeholder="Name or #">
+      <button id="atlasSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button>
+    </form>
+    <button id="atlasClose" autofocus>×</button>
+  </header>
+  <div id="atlasSea">
+    <canvas id="atlasChart" tabindex="0"></canvas>
+    <span id="atlasHint"></span>
+    <div id="atlasMessage" role="status" hidden></div>
+    <div id="atlasZoom">
+      <button id="atlasIn">+</button><button id="atlasOut">−</button>
+    </div>
+  </div>
+  <footer>
+    <nav>
+      <button id="atlasHome"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v13M8 11h8M3 14q0 6 9 7 9-1 9-7M1 16l2-2 3 2m12 0 3-2 2 2"/></svg><span>My harbor</span></button>
+      <button id="atlasAll">All</button>
+      <select id="atlasPages" hidden></select>
+    </nav>
+    <div id="atlasCard" aria-live="polite">
+      <div><strong id="atlasName"></strong><small id="atlasInfo"></small></div>
+      <button id="atlasGo" class="go"></button>
+    </div>
+  </footer>
+</dialog>
 <dialog id="connection" class="card"><h2>Connection lost</h2><p role="status"></p><button id="signInAgain" hidden>Back to start</button></dialog>
 <div id="fade"></div>
 <div id="jump"><div id="jumpK" class="big"></div><div id="jumpH"></div></div>
