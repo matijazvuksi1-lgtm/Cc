@@ -193,7 +193,25 @@ function boot(d) {
   if (!window.__server && !window.__solo) netStart().catch(() => {});
   if (window.__server && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
-addEventListener('resize', size);
+// Some webviews report rotation before their final width and height are available.
+// Coalesce viewport events into a single resize before drawing the next frame.
+let viewportDirty = false;
+if (touch) {
+  const requestFit = () => { viewportDirty = true; };
+  let settleTimer;
+  const turned = () => {
+    clearInput();
+    requestFit();
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(requestFit, 450);
+  };
+  addEventListener('resize', requestFit);
+  window.visualViewport?.addEventListener('resize', requestFit);
+  window.screen.orientation?.addEventListener('change', turned);
+  addEventListener('orientationchange', turned);
+  addEventListener('pageshow', requestFit);
+  document.addEventListener('visibilitychange', requestFit);
+} else addEventListener('resize', size);
 addEventListener('pagehide', () => {
   if (play && !wiped) save();
 });
@@ -229,6 +247,10 @@ function tickFrame(n) {
   if (interrupted || leaving || wiped || (touch && document.hidden)) return;
   if (last && !play && n-last < (touch ? 67 : 100)) return;
   if (touch && play && graphicsMode==='battery' && last && n-last < 32) return;
+  if (viewportDirty) {
+    viewportDirty = false;
+    size();
+  }
   const raw = last ? (n - last) / 1000 : 1 / 60,
     d0 = Math.min(0.1, Math.max(0.001, raw));
   last = n;
