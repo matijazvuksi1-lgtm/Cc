@@ -325,7 +325,8 @@ function panel(end) {
       .reverse(),
   );
   $('safe').replaceChildren(...keepCard());
-  $('safe').hidden = !window.__server;
+  $('safe').hidden = !window.__server && !window.__solo;
+  $('reset').hidden = !!window.__server;
   $('led').scrollTop = 0;
   $('close').focus({ preventScroll: true });
   if (end) sfx.build();
@@ -333,6 +334,7 @@ function panel(end) {
 $('ecoB').onclick = () => panel();
 $('close').onclick = shutAll;
 $('reset').onclick = () => {
+  if (window.__server) return;
   try {
     localStorage.removeItem(KEY);
   } catch {}
