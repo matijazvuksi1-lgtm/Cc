@@ -56,6 +56,8 @@ async function player(name, path = '/') {
     await page.getByRole('button', { name: 'View game currency' }).click({timeout:15000});
     await page.getByText('Link a wallet below to check your tokens.').waitFor({timeout:15000});
     await page.getByText(process.env.PROJECT_TOKEN_MINT || 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC').waitFor();
+    await page.getByText('Building rewards · Preview').waitFor();
+    await page.getByText('Approved rewards · Solana').waitFor();
     assert.equal(await page.evaluate(() => __y.G.name), name);
     console.log('ok    wallet shortcut and Solana token shop');
     await page.click('#socX');
