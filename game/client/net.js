@@ -34,6 +34,7 @@
     admin: false,
     docs: { players: new Map(), mod: new Map() },
     harbors: new Set(),
+    pendingNames: new Map(),
     save: null,
     subs: [],
     rooms: new Map(),
@@ -136,6 +137,7 @@
           S.save = m.save;
           S.docs.players = new Map(Object.entries(m.players));
           S.harbors = new Set(m.harbors);
+          S.pendingNames = new Map(m.pendingNames);
           S.docs.mod = new Map([['hidden', { ids: m.hidden }]]);
           for (const [n, r] of S.rooms) {
             r.peers.clear();
@@ -151,8 +153,10 @@
         else if (m.t === 'chain') chain(m);
         else if (m.t === 'harbor') {
           S.harbors.add(m.k);
+          if (m.name) S.pendingNames.set(m.k, m.name);
           syncEvent('harbor-reserved');
         } else if (m.t === 'doc') {
+          if (m.d) S.pendingNames.delete(m.d.k);
           m.d ? S.docs.players.set(m.id, m.d) : S.docs.players.delete(m.id);
           fire('players');
         } else if (m.t === 'hidden') {
@@ -264,6 +268,7 @@
   let lobby = null;
   window.__city = {
     harbors: () => S.harbors,
+    pendingNames: () => S.pendingNames,
     connect: async () => {
       if (!window.isSecureContext || !crypto.subtle) throw new Error('Open the game with HTTPS to sign in.');
       if (S.ws?.readyState !== 1) await open();
