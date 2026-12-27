@@ -1,4 +1,4 @@
-// CLASSIC CITY game server: one shared world, live players, in step with Solana Classic.
+// Rush Harbor game server: one shared world, live players, in step with Solana Classic.
 // The browser proves its device key first. Only the signed wallet login opens a city.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -12,12 +12,12 @@ import { checkPlayer, checkBlocks, checkSave, freeHarbor, harborRegistry, HEX, i
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
-import { vaultReader } from './reward-vault.js';
+import { assets } from './rush-assets.js';
+import { rushRewards } from './rush-rewards.js';
 import { tokenShop } from './token-shop.js';
 import { demoConfig, simulateSOLC } from './solc-demo.js';
 const env = process.env;
 const publicDemo = demoConfig(env);
-const readVault = vaultReader(env, publicDemo);
 const PORT = +(env.PORT || 8080),
   HOST = env.HOST || (env.RAILWAY_ENVIRONMENT || env.RENDER ? '0.0.0.0' : '127.0.0.1');
 const ROOT = path.join(import.meta.dirname, '..');
@@ -43,7 +43,8 @@ const MAX_PLAYERS = +(env.MAX_PLAYERS || 5000),
   MAX_PER_IP = +(env.MAX_PER_IP || 24);
 
 fs.mkdirSync(DATA, { recursive: true });
-const shop = tokenShop(DATA, publicDemo, env);
+const shop = tokenShop(DATA, { reference: assets.rush.mint, treasury: publicDemo.treasury }, env);
+const rewards = rushRewards(DATA, env, publicDemo.treasury);
 // inside a container only a mounted disk survives a restart
 if ((env.RAILWAY_ENVIRONMENT || env.RENDER || fs.existsSync('/.dockerenv')) && fs.statSync(DATA).dev === fs.statSync('/').dev)
   console.warn('WARNING: no permanent disk. Every city is lost at the next restart. See docs/DEPLOY.md');
@@ -348,7 +349,7 @@ async function ask(w, m) {
   const mine = world.wallets[w.id],
     city = world.players[w.id];
   if (['link-text', 'link', 'back', 'keep', 'unlink'].includes(m.q)) return { err: 'Save and exit before changing wallets.' };
-  if (m.q === 'reward-vault') return readVault(w, mine);
+  if (m.q === 'building-rewards') return rewards(w, mine, () => world.players[w.id], m);
   if (m.q === 'token-shop') return shop(w, mine, m);
   if (m.q === 'solc-demo') return { config: publicDemo, ...simulateSOLC(w, m.action) };
   if (m.q === 'race') {
@@ -814,4 +815,4 @@ for (const s of ['SIGINT', 'SIGTERM'])
     for (const w of wss.clients) w.close(1001, 'restart'); // players come back by themselves
     process.exit(0);
   });
-server.listen(PORT, HOST, () => console.log(`HARBOR BLOCKS on http://${HOST}:${PORT} (proofs: ${MODE}, every ${EVERY / 60_000} min)`));
+server.listen(PORT, HOST, () => console.log(`RUSH HARBOR on http://${HOST}:${PORT} (proofs: ${MODE}, every ${EVERY / 60_000} min)`));

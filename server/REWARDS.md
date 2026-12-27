@@ -1,19 +1,68 @@
-# Building rewards
+# Rush Harbor · Shop and building rewards
 
-The game shows a local one-hour projection. Check in while buildings have income. The estimate uses the same gross per-second rates as the building cards, held constant for at most 3,600 seconds. Early check-in settles elapsed time first. Offline time beyond one hour is discarded. Estimated amounts are play money and cannot be redeemed.
+## What works today
 
-## Payouts
+**The workshop badge costs 0.01 RUSH.** Sign in with a Solana wallet. Open **Your city → Wallet & shop**. Review the price, mint and recipient before paying. Send the exact amount once from your linked wallet, then paste the public transaction signature and select **Verify payment**. If the receipt has not finalized, wait and verify again. Never pay twice. A badge is cosmetic. It cannot increase earnings.
 
-The server reads pre-approved Solana allocations. There is no automatic conversion from a browser save to a payout. The separate reward-clock and reward-ledger modules are tested prototypes for trusted server data. They are not wired to the live payout path and their request limit is not an on-chain daily cap.
+**Building rewards start paused.** No player needs to pay to start building. Keep building and saving normally. After funding, registered players can check in for up to one hour. The server counts verified plots at check-in, even if the player goes offline. The total stops increasing when the hour ends. Checking in early saves the elapsed time and starts a fresh hour. Refreshing or signing back in never starts a new hour.
 
-A treasury operator must independently verify earned amounts. For each allocation use a fresh, separate SPL token account owned by TREASURY_ADDRESS, funded only with the approved amount of PROJECT_TOKEN_MINT. Never use your main token account. In your own wallet approve the recipient as delegate for exactly the funded balance. A delegate can transfer or burn the full allowance immediately, even outside the game. Never authorize estimated or future earnings. Do not top up or reuse the account. Revoke any leftover approval in the wallet.
+Rush Harbor is independent of Sat Rush. It distributes existing tokens from a separate reserve. Buildings cannot mint RUSH or mine Bitcoin. City SOLC and old preview totals have no redemption value. Players receive cbBTC on Solana in their wallet. The game shows the equivalent in sats.
 
-REWARD_VAULTS is an optional Railway variable containing public records keyed by linked wallet address. Leave it unset to disable claim preparation. Replace every placeholder before deployment.
+| Currency | Solana mainnet mint | Display |
+| --- | --- | --- |
+| [RUSH](https://www.solflare.com/prices/sat-rush/SATqS9DYpLQsM2z51P4QCoqJRHa5wboV4qjJerJRUSH/) | `SATqS9DYpLQsM2z51P4QCoqJRHa5wboV4qjJerJRUSH` | 0.01 RUSH = 10,000,000 base units |
+| [Coinbase Wrapped BTC](https://www.coinbase.com/cbbtc) | `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij` | 1 sat = 0.00000001 cbBTC |
 
-```json
-{"PLAYER_PUBLIC_KEY":{"account":"DEDICATED_TOKEN_ACCOUNT","mint":"PROJECT_TOKEN_MINT_ADDRESS","units":"AMOUNT_IN_SMALLEST_UNITS"}}
+## Owner setup on Railway
+
+Leave the reward settings blank until you are ready. **Keep recovery phrases and private keys out of Railway, GitHub, the game and chat.** All reward settings use public data. Use one game server with a persistent volume and backups. Never run two writers against the same ledger.
+
+1. In your own wallet, create a separate Solana wallet for rewards. Keep shop receipts separate. Fund its normal token accounts with the RUSH and cbBTC you choose to allocate. Do not send native BTC to a Solana address. Do not delegate either reserve account.
+2. In your Railway game service, open **Variables**. Set `RUSH_POOL_OWNER` to that wallet's public address. If needed, set `SOLANA_RPC_URL` to an HTTPS Solana mainnet endpoint. This is separate from the Solana Classic connection.
+3. Choose a rate and daily limit for each asset. The game has no default rates. Missing, invalid or zero settings pause that asset. Use plain decimal text without commas. Deploy the variable changes.
+4. Review the buildings below. Only approved plots can start a paid window. Check **Your city → Building rewards** for the pool status.
+
+| Variable | What to enter |
+| --- | --- |
+| `RUSH_PER_BUILDING_HOUR` | RUSH earned per eligible building per hour, up to 9 decimal places |
+| `RUSH_DAILY_LIMIT` | Maximum RUSH reserved for new requests per UTC day across all players |
+| `SATS_PER_BUILDING_HOUR` | Whole sats earned per eligible building per hour |
+| `SATS_DAILY_LIMIT` | Maximum whole sats reserved for new requests per UTC day across all players |
+
+To estimate a budget, multiply the verified building count by the hourly rate and the number of active hours. For example, 10 verified buildings at 1 sat per hour for 4 hours would earn 40 sats. This example does not set a rate.
+
+The server checks finalized reserve balances at check-in and when accepting requests. Unallocated requests reduce the available reserve. A request can cover only part of the accrued amount. The rest stays on the account. The daily limit controls **new reservations**. It cannot make an earlier on-chain approval expire or limit the total claimed on a later day. Stored totals are subject to review and available funding.
+
+## Review buildings
+
+Run this read-only command in the game server container. Add a public wallet address at the end to see one player.
+
+```sh
+node server/reward-review.js
 ```
 
-The game verifies owner, delegate, network, mint, balance and allowance and prepares a checked transfer to the player's associated token account. The player reviews and submits through their wallet and pays SOL fees including account creation if necessary. Confirm finality in the wallet. A submission notice does not establish settlement.
+The first JSON object lists reported income plots. The browser supplies the layout, so check the player's history and each plot before approving it. Never approve the whole list automatically. Set `RUSH_VERIFIED_BUILDINGS` to a JSON object containing only reviewed plots. Each entry holds the building type and the two grid coordinates. Replace the placeholder.
 
-A new mint requires new funded accounts and approvals. Changing the shop mint does not revoke old on-chain allowances. No private keys belong in these variables or the repository.
+```json
+{"PLAYER_PUBLIC_ADDRESS":[["house",1,2],["farm",3,4]]}
+```
+
+Homes, farms, cafés, shops, arenas, galleries, schools, clinics, documentation buildings, active launchpads and faucets can qualify. One plot counts once regardless of upgrades. A newly built plot needs review and a new check-in. Replacing the list affects future check-ins. Each active window uses its original count and rate until the next check-in or expiry.
+
+## Review and claim a payout
+
+1. The player selects **Refresh rewards**, then **Request RUSH** or **Request sats** and **Sign request**. This free message reserves a reviewed amount against that day's budget. Signing a message does not send tokens.
+2. Run the review command again. Check the pending request ID, public recipient, mint and exact base units. Check for any existing approval or payment for the same ID before proceeding. Never issue a second allocation for the same request.
+3. Use your own trusted SPL tooling to fund a **fresh separate token account** owned by the pool wallet with exactly that request's amount. Approve only the player's public wallet as delegate for exactly that balance. [Solana delegation](https://solana.com/developers/docs/tokens/basics/approve-delegate) gives the player immediate authority to transfer or burn the allowance outside the game too. Never approve the main pool account, future earnings or an unlimited amount. Never refill a claim account.
+4. Add the public allocation to `RUSH_REWARD_VAULTS` in Railway. Keep other pending entries. Replace both placeholders and deploy.
+
+```json
+{"REQUEST_ID":"FRESH_DEDICATED_TOKEN_ACCOUNT_ADDRESS"}
+```
+
+5. The player opens **Building rewards → Check claim**. The server checks the network, owner, mint, allowance, balance and destination. The player reviews the exact transfer and chooses **Review and sign claim** in their own wallet. A small SOL network fee and possibly a token account creation cost apply. Reject any unexpected transfer or approval.
+6. Confirm finality in the wallet or a Solana explorer. Select **Check claim** again after confirmation so the game can close the empty allocation. An empty account alone does not prove that the player was paid. If a delegated account was emptied outside the game before the first check, reconcile the transfer manually. Never send again based on a missing receipt.
+
+## Shop settings and past receipts
+
+`TREASURY_ADDRESS` is the public shop recipient. The existing default is `4nFQGrfbRyTTo6gMvXF14A3qVuy9vMSAvxTrg3BwZr6c`. New orders use RUSH. Set `RUSH_BADGE_PRICE=0` to pause them. The previous demo mint and price do not control the new shop. Existing orders can still be verified against their original terms. No Pump.fun revenue is collected automatically. Review and revoke any old token approvals in your wallet. Changing the server configuration cannot revoke them.

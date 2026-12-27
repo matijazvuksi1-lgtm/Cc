@@ -4,15 +4,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import bs58 from 'bs58';
 
-const MAINNET = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+import { assets, MAINNET, SPL, units, display } from './rush-assets.js';
 const programs = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const final = { commitment: 'finalized' };
 function check(ok) {
   if (!ok) throw new Error('Shop verification failed');
-}
-function fmt(n, d) {
-  const s = String(n).padStart(d + 1, '0');
-  return d ? (s.slice(0, -d) + '.' + s.slice(-d)).replace(/0+$/, '').replace(/\.$/, '') : s;
 }
 function once(file, value) {
   const tmp = file + '.' + crypto.randomUUID();
@@ -47,13 +43,14 @@ export function tokenShop(
 ) {
   const dir = path.join(data, 'workshop');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const price = env.WORKSHOP_PRICE ?? '2';
+  const rush = mint === assets.rush.mint;
+  const price = rush ? (env.RUSH_BADGE_PRICE ?? '0.01') : (env.WORKSHOP_PRICE ?? '2');
   const enabled =
-    /^[1-9][0-9]{0,8}$/.test(price) &&
+    units(price, rush ? assets.rush.decimals : 9) > 0n &&
     mint !== treasury &&
     (!(env.RAILWAY_ENVIRONMENT || env.RENDER) || fs.statSync(dir).dev !== fs.statSync('/').dev);
   return async (w, payer, m) => {
-    const base = { mint, enabled, price: enabled ? price : '', payer };
+    const base = { mint, enabled, symbol: rush ? 'RUSH' : undefined, price: enabled ? price : '', payer };
     if (!payer) return base;
     check(bs58.decode(payer).length === 32);
     const folder = path.join(dir, crypto.createHash('sha256').update(payer).digest('hex'));
@@ -134,6 +131,7 @@ export function tokenShop(
         decimals = details.decimals;
       check(
         programs.includes(acc.owner) &&
+          (!rush || (acc.owner === SPL && decimals === assets.rush.decimals)) &&
           parsed.type === 'mint' &&
           details.isInitialized &&
           Number.isInteger(decimals) &&
@@ -150,11 +148,11 @@ export function tokenShop(
       });
       const result = {
         ...base,
-        balance: fmt(
+        balance: display(
           amounts.reduce((a, b) => a + b, 0n),
           decimals,
         ),
-        symbol: /^[a-zA-Z0-9]{1,12}$/.test(symbol || '') ? symbol : 'tokens',
+        symbol: rush ? 'RUSH' : /^[a-zA-Z0-9]{1,12}$/.test(symbol || '') ? symbol : 'tokens',
       };
       if (m.action === 'balance') return result;
       check(
@@ -164,8 +162,8 @@ export function tokenShop(
           payer !== treasury &&
           extensions.every((e) => ['metadataPointer', 'tokenMetadata'].includes(e.extension)),
       );
-      const amount = BigInt(price) * 10n ** BigInt(decimals);
-      check(amount <= 18446744073709551615n);
+      const amount = units(price, decimals);
+      check(amount > 0n);
       const order = crypto
         .createHash('sha256')
         .update(JSON.stringify([mint, price, treasury]))
