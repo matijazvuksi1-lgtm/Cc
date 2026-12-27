@@ -30,6 +30,40 @@
       account = (r.accounts?.length ? r.accounts : w.accounts)[0];
     return account ? (now = { w, account }) : null;
   }
+  function chooseUsername(addr) {
+    return new Promise(resolve => {
+      const dialog = document.createElement('dialog');
+      dialog.className='card';
+      dialog.style.cssText='max-width:min(420px,92vw);margin:auto;padding:24px;color:white;background:#16252b;border:1px solid #679789;border-radius:16px;pointer-events:auto';
+      const form=document.createElement('form');
+      form.innerHTML=`<h2>Choose your username</h2><p>One permanent name per wallet. It will be public.</p>
+        <label>Username<input name="username" autocomplete="off" placeholder="Your username" maxlength="16" required
+        style="display:block;width:100%;margin:12px 0;padding:12px;font-size:18px;background:white;color:#142327;pointer-events:auto"></label>
+        <p role="status">Use 3–16 letters, numbers or underscores.</p>
+        <button type="submit" class="go">Continue to wallet</button> <button type="button">Cancel</button>`;
+      dialog.append(form);
+      document.body.append(dialog);
+      const input=form.querySelector('input'),submit=form.querySelector('button'),note=form.querySelector('p[role]');
+      let answer=null;
+      dialog.onclose=()=>{dialog.remove();resolve(answer);};
+      dialog.onkeydown=e=>e.stopPropagation();
+      form.querySelector('button[type=button]').onclick=()=>dialog.close();
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(submit.disabled)return;
+        submit.disabled=true;
+        const result=await window.__ask('link-text',{addr,username:input.value});
+        if(!dialog.open)return;
+        if(!result.text){
+          note.textContent=result.err || 'Please try again.';
+          submit.disabled=false;input.focus();return;
+        }
+        answer=result;dialog.close();
+      };
+      dialog.showModal();
+      input.focus();
+    });
+  }
   window.__wallet = {
     names: () => {
       look();
@@ -39,10 +73,12 @@
       try {
         const c = await connect(name);
         if (!c) return { err: 'The wallet shared no account.' };
-        const t = await window.__ask('link-text');
+        let t = await window.__ask('link-text',{addr:c.account.address});
+        if (t.needsName) t = await chooseUsername(c.account.address);
+        if (!t) return {err:'Wallet connection cancelled.'};
         if (t.err) return t;
         const [o] = await c.w.features['solana:signMessage'].signMessage({ account: c.account, message: new TextEncoder().encode(t.text) });
-        const a = await window.__ask('link', { addr: c.account.address, sig: hex(o.signature) });
+        const a = await window.__ask('link', { addr: c.account.address, username:t.username, sig: hex(o.signature) });
         if (!a.err) localStorage.setItem('classic-wallet', name);
         return a;
       } catch (e) {

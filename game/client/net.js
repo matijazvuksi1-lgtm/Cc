@@ -80,6 +80,11 @@
   // the newest finalized block of Solana Classic, as the server read it
   const chain = m =>
     window.dispatchEvent(new CustomEvent('classic-chain', { detail: { s: m.s, h: m.h, own: !!m.own, t: Date.now() - (m.ago || 0) } }));
+  function setWallet(value) {
+    if (value?.addr === window.__linkedWallet?.addr) return;
+    window.__linkedWallet = value;
+    window.dispatchEvent(new CustomEvent('wallet-state'));
+  }
   let tries = 0;
   async function open() {
     const key = await identity(),
@@ -98,6 +103,7 @@
         } else if (m.t === 'world') {
           tries = 0;
           S.id = m.id;
+          setWallet(m.wallet);
           S.admin = m.admin;
           S.save = m.save;
           S.docs.players = new Map(Object.entries(m.players));
@@ -111,7 +117,8 @@
           fire('mod');
           if (m.chain) chain(m.chain);
           done();
-        } else if (m.t === 'chain') chain(m);
+        } else if (m.t === 'wallet-state') setWallet(m.wallet);
+        else if (m.t === 'chain') chain(m);
         else if (m.t === 'doc') {
           m.d ? S.docs.players.set(m.id, m.d) : S.docs.players.delete(m.id);
           fire('players');
@@ -134,7 +141,17 @@
           tell(r);
         }
       };
-      ws.onclose = () => {
+      ws.onclose = e => {
+        if (e.code === 4009) {
+          const notice = document.createElement('dialog');
+          notice.style.cssText='max-width:min(420px,90vw);padding:24px;color:white;background:#16252b;margin:auto;pointer-events:auto';
+          notice.textContent='Another wallet is active on this browser or network. Close its game or unlink it, then retry. ';
+          const retry=document.createElement('button');
+          retry.textContent='Retry';
+          retry.onclick=()=>location.reload();
+          notice.oncancel=event=>event.preventDefault();
+          notice.append(retry);document.body.append(notice);notice.showModal();
+        }
         for (const w of S.wait.values()) w.n({ code: 'unavailable', message: 'offline' });
         S.wait.clear();
         for (const f of S.asks.values()) f({ err: 'The game server is offline.' });
@@ -144,7 +161,7 @@
           tell(r);
         }
         fail(new Error('offline'));
-        setTimeout(() => open().catch(() => {}), Math.min(20000, 800 * 2 ** tries++) + Math.random() * 600);
+        if (e.code !== 4009) setTimeout(() => open().catch(() => {}), Math.min(20000, 800 * 2 ** tries++) + Math.random() * 600);
       };
     });
   }
