@@ -1,6 +1,7 @@
 /* ================= Start ================= */
 function begin() {
-  takeNick();
+  if (myWallet()) G.name = window.__linkedWallet.username;
+  else takeNick();
   play = true;
   $('start').hidden = true;
   $('hud').hidden = false;

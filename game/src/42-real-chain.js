@@ -6,7 +6,14 @@ const SOL9 = n => (n / 1e9).toLocaleString('en', { maximumFractionDigits: 9 }),
 const cName = () => (CH.own ? 'the practice chain' : 'Solana Classic'),
   RL = { bal: null, note: '', job: null, busy: '', chk: {} },
   mySeal = () => (window.__server && N.uid ? N.all.get(N.uid)?.sl : null),
-  myWallet = () => (window.__server && N.uid ? N.all.get(N.uid)?.wa : null);
+  myWallet = () => (window.__server ? window.__linkedWallet?.addr : null);
+addEventListener('wallet-state', () => {
+  if (!play) return;
+  G.name = window.__linkedWallet?.username || ('Guest ' + (N.uid || '').slice(0,8));
+  save();
+  N.pr?.();
+  drawReal();
+});
 async function realDo(what, f) {
   if (RL.busy) return;
   RL.busy = what;
@@ -101,7 +108,7 @@ function realTab(B) {
         'p',
         {},
         names.length
-          ? 'Link a wallet to your city. You sign a message, not a transaction. It costs nothing.'
+          ? 'Choose a permanent username the first time you link a wallet. Sign a free message to confirm.'
           : 'No Solana wallet found in this browser. Install one that can sign transactions, then reload the page.',
       ),
       el(
@@ -114,6 +121,7 @@ function realTab(B) {
   else
     L.push(
       kv([
+        ['Username', window.__linkedWallet.username],
         ['Address', short(wa)],
         ['Real SOLC', RL.bal === null ? 'not read yet' : SOL9(RL.bal)],
       ]),
@@ -131,7 +139,7 @@ function realTab(B) {
         ),
       ),
     );
-  L.unshift(tokenPanel(wa), rewardPreview(), claimPanel(wa));
+  L.push(tokenPanel(wa), rewardPreview(), claimPanel(wa));
   if (wa) {
     L.push(
       el('h3', {}, 'Seal your city'),
@@ -190,7 +198,7 @@ function realTab(B) {
         ),
       );
   }
-  if (RL.note) L.push(el('p', { role: 'status' }, RL.note));
+  if (RL.note) L.unshift(el('p', { role: 'status' }, RL.note));
   if (CH.hist.length)
     L.push(
       el('h3', {}, 'Latest real blocks'),
