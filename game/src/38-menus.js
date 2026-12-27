@@ -14,6 +14,7 @@ function menu(kind) {
   halt();
   $('pan').hidden = false;
   $('pan').dataset.k = kind;
+  if (touch) $('pan').querySelector('.card').scrollTop = 0;
   put($('panH'), { build: 'Build', craft: 'Workshop', trade: 'Market' }[kind]);
   put(
     $('panP'),
@@ -61,6 +62,7 @@ function cards(kind) {
       ? `<div class="cd lock"><b>${q.n}</b><em>Unlocks later.</em></div>`
       : `<button data-id="${id}" class="cd ${(g.pick || g.make) === id ? 'want' : ''}" ${own || poor ? 'disabled' : ''}><b>${q.n}${n ? ` <small>x${n}</small>` : ''}</b><em>${own ? (kind === 'craft' ? 'You have it.' : 'Already built.') : q.d}</em>${i.length ? `<em class="inf">${i.join(' · ')}</em>` : ''}<u>${costs(q.c)}</u></button>`;
   }).join('');
+  if (touch) decorateCatalog(kind);
 }
 function tradeUI() {
   if ($('pan').hidden || $('pan').dataset.k !== 'trade') return;
@@ -210,9 +212,8 @@ const row = (cls, parts) => {
 };
 function halt() {
   paused = true;
-  for (const k in keys) keys[k] = 0;
-  mv.x = mv.y = 0;
-  $('stick').hidden = true;
+  clearInput();
+  if (touch) closeMobileChat();
 }
 function shutAll() {
   for (const i of ['pan', 'led', 'mapP', 'soc', 'lk', 'ins']) $(i).hidden = true;
@@ -327,6 +328,7 @@ function panel(end) {
   $('safe').replaceChildren(...keepCard());
   $('safe').hidden = !window.__server && !window.__solo;
   $('reset').hidden = !!window.__server;
+  if (touch) mobileCity();
   $('led').scrollTop = 0;
   $('close').focus({ preventScroll: true });
   if (end) sfx.build();

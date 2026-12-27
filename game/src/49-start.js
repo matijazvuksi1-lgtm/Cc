@@ -2,6 +2,8 @@
 function begin() {
   if (myWallet()) G.name = window.__linkedWallet.username;
   else takeNick();
+  if (harbor) { harbor.dispose(); harbor = null; }
+  if (touch) setupMobile();
   play = true;
   $('start').hidden = true;
   $('hud').hidden = false;
@@ -175,6 +177,16 @@ function boot(d) {
     wear();
     settleIn(1);
   }
+  if (touch) {
+    document.documentElement.classList.add('mobile');
+    const title = $('start').querySelector('h1');
+    title.innerHTML = 'Harbor <span>Blocks</span>';
+    $('harborHero').append(title);
+    $('harborHero').hidden = false;
+    $('offlineMode').after($('back'));
+    $('back').hidden = !window.__server;
+    harbor = makeHarbor();
+  }
   startForm(offlineCity);
   if (d?.play && !window.__server) begin();
   requestAnimationFrame(frame);
@@ -214,7 +226,9 @@ function frame(n) {
 }
 function tickFrame(n) {
   // Leave time for typing and clicks on machines using software rendering.
-  if (interrupted || leaving || wiped || (!play && last && n - last < 100)) return;
+  if (interrupted || leaving || wiped || (touch && document.hidden)) return;
+  if (last && !play && n-last < (touch ? 67 : 100)) return;
+  if (touch && play && graphicsMode==='battery' && last && n-last < 32) return;
   const raw = last ? (n - last) / 1000 : 1 / 60,
     d0 = Math.min(0.1, Math.max(0.001, raw));
   last = n;
@@ -229,6 +243,10 @@ function tickFrame(n) {
   const pay = owe * 0.08;
   owe -= pay;
   const dt = Math.min(0.1, Math.max(0.001, fdt + pay));
+  if (!play && harbor) {
+    harbor.show(calm ? 0 : n * 0.001);
+    return;
+  }
   skTick(dt);
   night = nightNow();
   if (play && !paused) {
@@ -249,12 +267,12 @@ function tickFrame(n) {
   music();
   frN++;
   ren.shadowMap.autoUpdate = false;
-  ren.shadowMap.needsUpdate = sun.castShadow && frN % shEvery === 0;
+  ren.shadowMap.needsUpdate = sun.castShadow && (frN === 1 || frN % shEvery === 0);
   draw(dt);
   render();
-  if (!document.hidden && raw < 0.4) {
-    slow += raw;
-    if (++cnt === 50) {
+  if (!document.hidden && (touch ? graphicsMode === 'auto' && !paused && frN > 12 && raw < 2 : raw < 0.4)) {
+    slow += Math.min(raw, 0.4);
+    if (++cnt === 50 || (touch && cnt >= 10 && slow > 2)) {
       const a = slow / cnt;
       slow = cnt = 0;
       tune(a, n);
@@ -263,6 +281,32 @@ function tickFrame(n) {
 }
 /* keeps the picture fluid: first a little less resolution, then lighter shadows. It climbs back when there is room */
 function tune(a, n) {
+  if (touch) {
+    // Drop expensive passes before making the world blurry. Recover slowly after stable play.
+    if (a > .032) {
+      good=0;
+      tryAt=n+18000;
+      if (bloom) bloom=false;
+      else if (aoOn) aoOn=false;
+      else if (ql<qualityIndex(.85)) ql++;
+      else if (sun.castShadow) sun.castShadow=false;
+      else if (ql<QL.length-1) ql++;
+      else return;
+    } else if (a<.019 && n>tryAt && ++good>=5) {
+      good=0;
+      if (ql>qualityIndex(1)) ql--;
+      else if (!sun.castShadow) sun.castShadow=true;
+      else if (ql>qualityIndex(1.5)) ql--;
+      else if (!aoOn) aoOn=true;
+      else if (!bloom) bloom=true;
+      else return;
+    } else {
+      if (a>=.019) good=0;
+      return;
+    }
+    targets();
+    return;
+  }
   if (a > 0.0205) {
     good = 0;
     if (ql < QL.length - 1) {
@@ -390,6 +434,9 @@ if (!window.__server || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))
   },
   set night(v) {
     night = mix = v;
+  },
+  get zoomU() {
+    return zoomU;
   },
   set zoomU(v) {
     zoomU = v;

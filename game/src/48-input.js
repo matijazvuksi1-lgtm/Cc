@@ -24,7 +24,9 @@ addEventListener('keydown', e => {
     if (k === 'l') return dress();
     if (k === 'enter' && !place1 && !paused) {
       e.preventDefault();
-      $('ch').focus();
+      if (touch) {
+        if (!$('chatToggle').hidden) $('chatToggle').click();
+      } else $('ch').focus();
       return;
     }
   }
@@ -45,78 +47,146 @@ addEventListener('keyup', e => {
   const k = MAP[e.code];
   if (k) keys[k] = 0;
 });
-addEventListener('blur', () => {
-  for (const k in keys) keys[k] = 0;
+// Keep stick movement and camera gestures independent of UI buttons such as Dash.
+const cv = $('c'),
+  fingers = new Map(),
+  stick = $('stick');
+let pt = null,
+  pinch = null;
+const clampZoom = z => Math.min(1.55, Math.max(0.6, z));
+function releaseStick() {
+  pt = null;
   mv.x = mv.y = 0;
+  stick.classList.remove('moving');
+  stick.firstElementChild.style.transform = '';
+}
+function clearInput() {
+  for (const k in keys) keys[k] = 0;
+  fingers.clear();
+  pinch = null;
+  releaseStick();
+}
+addEventListener('blur', clearInput);
+addEventListener('resize', clearInput);
+addEventListener('visibilitychange', () => {
+  if (document.hidden) clearInput();
 });
-let pt = null;
-const cv = $('c');
-cv.addEventListener('pointerdown', e => {
+addEventListener('city-disconnected', clearInput);
+function spread() {
+  const [a, b] = fingers.values();
+  return Math.max(12, Math.hypot(a.x - b.x, a.y - b.y));
+}
+function move(e) {
   if (!play || paused) return;
-  pt = { id: e.pointerId, x: e.clientX, y: e.clientY, m: e.pointerType === 'mouse', far: 0, t: performance.now() };
-  cv.setPointerCapture(e.pointerId);
-  if (place1 && pt.m) {
-    place1.t = tileAt(e.clientX, e.clientY);
-    doPlace();
-    if (!place1 || TYPE[place1.id].g !== 'deco') pt = null;
+  const x = e.clientX,
+    y = e.clientY;
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x, y });
+  if (pinch) {
+    if (fingers.size === 2 && !IN) zoomU = clampZoom((pinch.zoom * pinch.gap) / spread());
     return;
   }
-  if (!pt.m) {
-    $('stick').hidden = false;
-    $('stick').style.left = e.clientX + 'px';
-    $('stick').style.top = e.clientY + 'px';
-    $('stick').firstElementChild.style.transform = '';
-  } else move(e);
-});
-function move(e) {
   if (place1 && e.pointerType === 'mouse') {
-    const q = tileAt(e.clientX, e.clientY);
+    const q = tileAt(x, y);
     if (pt && TYPE[place1.id].g === 'deco' && q && (!place1.t || q[0] !== place1.t[0] || q[1] !== place1.t[1])) {
       place1.t = q;
       if (!canAt(place1.id, ...q)) doPlace();
     } else place1.t = q;
     return;
   }
-  if (!pt || e.pointerId !== pt.id) return;
-  let ox = pt.x,
-    oy = pt.y,
-    r = 46;
-  if (pt.m) {
+  if (!pt || pt.id !== e.pointerId) return;
+  pt.far = Math.max(pt.far, Math.hypot(x - pt.x, y - pt.y));
+  if (pt.tile && place1) {
+    place1.t = tileAt(x, y);
+    return;
+  }
+  let ox = pt.ox,
+    oy = pt.oy;
+  if (pt.mouse) {
     pj.copy(P.p)
       .setY(P.p.y + 1)
       .project(cam);
     ox = (pj.x * 0.5 + 0.5) * W;
     oy = (-pj.y * 0.5 + 0.5) * H;
-    r = 70;
   }
-  const dx = e.clientX - ox,
-    dy = e.clientY - oy,
-    q = Math.hypot(dx, dy),
-    k = Math.min(1, q / r) / (q || 1);
-  pt.far = Math.max(pt.far, q);
-  mv.x = q < 8 ? 0 : dx * k;
-  mv.y = q < 8 ? 0 : -dy * k;
-  if (!pt.m) $('stick').firstElementChild.style.transform = `translate(${mv.x * 36}px,${-mv.y * 36}px)`;
+  const dx = x - ox,
+    dy = y - oy,
+    dist = Math.hypot(dx, dy);
+  const k = dist < 7 ? 0 : Math.min(1, (dist - 7) / (pt.radius - 7)) / dist;
+  mv.x = dx * k;
+  mv.y = -dy * k;
+  if (!pt.mouse) {
+    if (place1 && k) place1.t = null;
+    stick.classList.toggle('moving', !!k);
+    stick.firstElementChild.style.transform = 'translate(' + mv.x * pt.radius * 0.74 + 'px,' + -mv.y * pt.radius * 0.74 + 'px)';
+  }
 }
-cv.addEventListener('pointermove', move);
-const up = e => {
-  if (pt && e.pointerId === pt.id) {
-    const tap = !place1 && performance.now() - pt.t < 260 && Math.hypot(e.clientX - pt.x, e.clientY - pt.y) < 9,
-      bt1 = tap && pickB(e.clientX, e.clientY);
-    if (bt1) setTimeout(() => inspect(bt1));
-    if (place1 && !pt.m && pt.far < 10) place1.t = tileAt(e.clientX, e.clientY);
-    else if (place1 && !pt.m) place1.t = null;
-    pt = null;
-    mv.x = mv.y = 0;
-    $('stick').hidden = true;
+cv.addEventListener('pointerdown', e => {
+  if (!play || paused || interrupted || leaving) return;
+  const x = e.clientX,
+    y = e.clientY,
+    mouse = e.pointerType === 'mouse';
+  cv.setPointerCapture(e.pointerId);
+  if (!mouse) {
+    fingers.set(e.pointerId, { x, y });
+    if (fingers.size > 1 || pinch) {
+      releaseStick();
+      if (fingers.size === 2) pinch = { gap: spread(), zoom: zoomU };
+      return;
+    }
   }
-};
-cv.addEventListener('pointerup', up);
-cv.addEventListener('pointercancel', up);
+  const rect = stick.getBoundingClientRect(),
+    cx = rect.left + rect.width / 2,
+    cy = rect.top + rect.height / 2;
+  const onPad = !mouse && rect.width && Math.hypot(x - cx, y - cy) < rect.width * 0.61;
+  pt = {
+    id: e.pointerId,
+    x,
+    y,
+    mouse,
+    onPad,
+    tile: place1 && !mouse && !onPad,
+    ox: onPad ? cx : x,
+    oy: onPad ? cy : y,
+    radius: mouse ? 70 : rect.width * 0.4 || 44,
+    far: 0,
+    t: performance.now(),
+  };
+  if (place1 && mouse) {
+    place1.t = tileAt(x, y);
+    doPlace();
+    if (!place1 || TYPE[place1.id].g !== 'deco') pt = null;
+    return;
+  }
+  move(e);
+});
+cv.addEventListener('pointermove', move);
+function finishInput(e) {
+  fingers.delete(e.pointerId);
+  if (pinch) {
+    if (!fingers.size) pinch = null;
+    return;
+  }
+  if (pt?.id !== e.pointerId) return;
+  const tap =
+    e.type === 'pointerup' &&
+    !paused &&
+    !pt.onPad &&
+    pt.far < 10 &&
+    performance.now() - pt.t < 320 &&
+    Math.hypot(e.clientX - pt.x, e.clientY - pt.y) < 10;
+  if (pt.tile && place1 && e.type === 'pointerup') place1.t = tileAt(e.clientX, e.clientY);
+  const building = tap && !place1 && pickB(e.clientX, e.clientY);
+  releaseStick();
+  if (building)
+    setTimeout(() => {
+      if (!paused && !place1) inspect(building);
+    });
+}
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(name, finishInput);
 cv.addEventListener(
   'wheel',
   e => {
-    zoomU = Math.max(0.6, Math.min(1.55, zoomU * (1 + e.deltaY * 0.001)));
+    if (play && !paused) zoomU = clampZoom(zoomU * (1 + e.deltaY * 0.001));
   },
   { passive: true },
 );

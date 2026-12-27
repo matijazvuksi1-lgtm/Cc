@@ -137,7 +137,7 @@ function grown(n) {
 const STEPS = [
   [
     () => G.res.wood >= 10 || count('house') > 0,
-    () => ({ s: `${touch ? 'Drag to walk. ' : 'Walk with WASD or the arrows. '}Stand next to a tree to chop it.`, at: nearest('wood') }),
+    () => ({ s: touch ? 'Use the stick to walk to a tree. Gather 10 wood.' : 'Walk with WASD or the arrows. Stand next to a tree to chop it.', at: nearest('wood') }),
   ],
   [() => count('house') > 0, () => buildGoal('house')],
   [() => has('house'), () => buildGoal('house')],
