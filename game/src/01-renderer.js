@@ -142,9 +142,28 @@ function targets() {
   mOut.uniforms.sh.value = touch ? (graphicsMode === 'battery' ? 0 : 0.21) : QL[ql] < FULL - 0.05 ? 0.4 : 0.22;
 }
 function size() {
-  if (rt && W === innerWidth && H === innerHeight) return;
-  W = innerWidth;
-  H = innerHeight;
+  // Mobile browser bars can change the visible area without resizing the layout viewport.
+  // Leave native page zoom alone. The canvas and all touch layers share CSS pixel coordinates.
+  const view = touch && window.visualViewport;
+  const visible = view && Math.abs(view.scale - 1) < 0.01;
+  const width = visible ? Math.round(view.width) : innerWidth;
+  const height = visible ? Math.round(view.height) : innerHeight;
+  if (!width || !height || (rt && W === width && H === height)) return;
+  W = width;
+  H = height;
+  if (touch) {
+    clearInput();
+    const root = document.documentElement;
+    const editing = document.activeElement?.matches('input, textarea');
+    // Keep portrait forms upright when the soft keyboard shortens the viewport.
+    const landscape = editing && width === innerWidth ? innerWidth > innerHeight : W > H;
+    const turned = root.classList.contains('landscape') !== landscape;
+    root.classList.toggle('landscape', landscape);
+    root.style.setProperty('--view-w', W + 'px');
+    root.style.setProperty('--view-h', H + 'px');
+    if (editing) document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    else if (turned && !$('start').hidden) $('start').scrollTop = 0;
+  }
   if (!touch) ren.setPixelRatio(FULL);
   ren.setSize(W, H, false);
   targets();

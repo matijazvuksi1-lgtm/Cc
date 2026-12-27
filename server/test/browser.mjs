@@ -165,7 +165,25 @@ async function testPhone() {
   await page.evaluate(() => {
     __y.ren.render = () => {};
   });
+  const fitted = (width, height) =>
+    page.waitForFunction(([w, h]) => {
+      const canvas = document.querySelector('#c');
+      const layer = document.querySelector('#start').hidden ? document.querySelector('#hud') : document.querySelector('#start');
+      const scale = __y.ren.getPixelRatio();
+      return [canvas, layer].every(el => el.clientWidth === w && el.clientHeight === h) &&
+        Math.abs(canvas.width - w * scale) < 1 && Math.abs(canvas.height - h * scale) < 1 &&
+        Math.abs(__y.cam.aspect - w / h) < 0.001;
+    }, [width, height]);
+  const rotate = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await fitted(width, height);
+  };
   await page.fill('#nick', 'Harbor');
+  await rotate(844, 390);
+  assert.equal(await page.inputValue('#nick'), 'Harbor');
+  assert.ok((await page.locator('#harborHero').boundingBox()).x > 0);
+  await rotate(390, 844);
+  assert.equal((await page.locator('#harborHero').boundingBox()).x, 0);
   await page.tap('#play');
   await page.waitForSelector('#stick');
   assert.equal(await page.evaluate(() => __y.G.name), 'Harbor');
@@ -201,6 +219,10 @@ async function testPhone() {
   assert.equal(await page.evaluate(() => __y.zoomU), 0.6);
   assert.ok(await page.locator('#ins').isHidden());
   await page.tap('#ecoB');
+  await rotate(812, 320);
+  assert.ok(await page.locator('#led .sheetHead button').isVisible());
+  assert.equal(await page.evaluate(() => __y.zoomU), 0.6);
+  await rotate(390, 844);
   await page.tap('[data-mode="battery"]');
   assert.deepEqual(await page.evaluate(() => __y.q), [1, 4, false, false, false]);
   await page.tap('[data-mode="high"]');
@@ -222,6 +244,10 @@ async function testPhone() {
   await touch('touchMove', [[231, 400]]);
   await touch('touchEnd');
   assert.ok(await page.evaluate(() => __y.place1.t && !__y.G.b.length));
+  const tile = await page.evaluate(() => __y.place1.t);
+  await rotate(844, 390);
+  assert.deepEqual(await page.evaluate(() => __y.place1.t), tile);
+  await rotate(390, 844);
   await page.tap('#pbX');
   await page.waitForSelector('#pb', { state: 'hidden' });
   assert.equal(await page.evaluate(() => __y.G.b.length), 0);
@@ -233,25 +259,54 @@ async function testPhone() {
     [844, 390],
     [320, 568],
     [568, 320],
+    [568, 270],
+    [812, 285],
     [390, 844],
   ]) {
-    await page.setViewportSize({ width, height });
-    await page.waitForFunction(w => window.innerWidth === w, width);
+    await rotate(width, height);
     const ok = await page.evaluate(() => {
-      const rects = ['stick', 'dash', 'tools', 'res', 'ecoB', 'mm', 'goal'].map(id => document.getElementById(id).getBoundingClientRect());
+      const wide = window.innerWidth > window.innerHeight;
+      // Model a camera cutout, a home indicator, all unlocked tools and an action near the player.
+      const root = document.documentElement;
+      const extra = ['act', 'cB', 'tB', 'rB'].map(id => document.getElementById(id)).filter(b => b.hidden);
+      if (wide) {
+        root.style.setProperty('--left', '44px');
+        root.style.setProperty('--right', '44px');
+        root.style.setProperty('--bottom', '21px');
+      }
+      for (const b of extra) b.hidden = false;
+      const rects = ['stick', 'dash', 'act', 'tools', 'res', 'ecoB', 'mm', 'goal'].map(id => document.getElementById(id).getBoundingClientRect());
+      const tools = document.getElementById('tools');
+      const fits = tools.scrollWidth <= tools.clientWidth + 1;
+      for (const b of extra) b.hidden = true;
+      for (const key of ['--left', '--right', '--bottom']) root.style.removeProperty(key);
+      if (!fits) return false;
       return rects.every(
         (r, i) =>
           r.width >= 44 &&
           r.height >= 44 &&
-          r.left >= 0 &&
-          r.right <= window.innerWidth &&
+          r.left >= (wide ? 44 : 0) &&
+          r.right <= window.innerWidth - (wide ? 44 : 0) &&
           r.top >= 0 &&
-          r.bottom <= window.innerHeight &&
+          r.bottom <= window.innerHeight - (wide ? 21 : 0) &&
           rects.slice(i + 1).every(b => b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top),
       );
     });
     assert.ok(ok, 'Visible, separate controls at ' + width + '×' + height);
   }
+  // A webview toolbar may resize the visual viewport without firing a window resize.
+  await page.evaluate(() => {
+    const view = window.visualViewport;
+    Object.defineProperty(view, 'height', { configurable: true, value: 710 });
+    view.dispatchEvent(new window.Event('resize'));
+  });
+  await fitted(390, 710);
+  await page.evaluate(() => {
+    delete window.visualViewport.height;
+    window.dispatchEvent(new window.Event('orientationchange'));
+  });
+  await fitted(390, 844);
+  assert.deepEqual(await page.evaluate(() => [__y.G.name, __y.G.b.length]), ['Harbor', 1]);
   await page.tap('#mm');
   await page.tap('#mapX');
   await page.tap('#lB');
