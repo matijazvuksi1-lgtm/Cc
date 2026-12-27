@@ -267,12 +267,22 @@ function enterWorld(w, id, token) {
   w.id = id;
   w.nonce = '';
   socks.add(w);
+  // A signed reservation can precede the first public city update. Send only
+  // the harbor number and public name, never a wallet or a private save here.
+  const pendingNames = [];
+  const hidden = new Set(world.hidden);
+  for (const [owner, k] of Object.entries(world.harbors)) {
+    if (world.players[owner] || hidden.has(owner)) continue;
+    const name = world.usernames[world.wallets[owner]];
+    if (name) pendingNames.push([k, name]);
+  }
   tell(w, {
     t: 'world',
     id,
     token,
     wallet: walletState(id),
     harbors: Object.values(world.harbors),
+    pendingNames,
     admin: ADMINS.has(id),
     players: world.players,
     save: world.saves[id] || null,
@@ -324,7 +334,7 @@ function login(w, m) {
     return { err: 'Could not save your login. Please retry.' };
   }
   owners.set(addr, id);
-  if (newHarbor) all({ t: 'harbor', k: harbor });
+  if (newHarbor) all({ t: 'harbor', k: harbor, name: world.players[id] || world.hidden.includes(id) ? undefined : username });
   reservedNames.set(username.toLowerCase(), addr);
   if (!previous[0]) {
     for (const [other, p] of Object.entries(world.players)) if (other !== id && p.n !== publicName(other, p.n)) stamp(other);

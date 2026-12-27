@@ -1973,6 +1973,10 @@ select {
 #atlas header>div { display:flex; gap:14px; align-items:center; margin-right:auto; }
 #atlas h2 { font-size:38px; text-transform:uppercase; color:var(--sun); }
 #atlas small { display:block; font-size:15px; color:var(--pale); line-height:1.2; }
+#atlas.atlasDots #atlasCount::before {
+  content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+  margin-right:5px; background:#ff3045; border:1px solid #fff2db;
+}
 #atlas button, #atlas select {
   min-height:44px; min-width:44px; margin:0; padding:6px 14px; background:#1b4058;
   border:1px solid #51849c; border-radius:13px; color:#f1fff8; font:800 16px/1.1 Barlow,sans-serif;

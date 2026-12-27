@@ -155,7 +155,7 @@ const drive = p =>
   });
 // Use browser touch events so the canvas, pointer capture and DOM controls interact as on a phone.
 async function testPhone() {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'hr-HR' });
   page.on('pageerror', e => bad.push('phone: ' + e.message));
   page.on('console', m => m.type() === 'error' && bad.push('phone: ' + m.text()));
   await page.goto(URL0);
@@ -199,7 +199,11 @@ async function testPhone() {
       type,
       touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })),
     });
+  assert.equal((await page.textContent('#worldB')).trim(), 'World');
   await page.tap('#worldB');
+  assert.equal(await page.textContent('#atlasTitle'), 'World');
+  assert.equal(await page.textContent('#atlasAll'), 'Show all');
+  assert.equal((await page.textContent('#atlasHome')).trim(), 'My harbor');
   assert.match(await page.textContent('#atlasCount'), /1,000 · Preview/);
   assert.match(await page.textContent('#atlasInfo'), /wallet/);
   await page.tap('#atlasAll');
@@ -398,6 +402,31 @@ try {
   const adaHarbor = await a.evaluate(() => __y.G.k);
   await b.click('#worldB');
   assert.match(await b.textContent('#atlasCount'), /^2 \/ 1,000 claimed/);
+  const overview = await b.evaluate(async () => {
+    const canvas = document.getElementById('atlasChart');
+    const ctx = canvas.getContext('2d');
+    const draw = ctx.fillText, labels = {};
+    ctx.fillText = function (text, x, y, ...rest) {
+      labels[text] = { x, y };
+      draw.call(this, text, x, y, ...rest);
+    };
+    try {
+      document.getElementById('atlasAll').click();
+      await new Promise(resolve => window.requestAnimationFrame(resolve));
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let red = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] > 230 && pixels[i + 1] < 90 && pixels[i + 2] < 110) red++;
+      return { labels, red };
+    } finally {
+      ctx.fillText = draw;
+    }
+  });
+  assert.ok(overview.red > 0 && overview.labels.Ada && overview.labels.Bruno);
+  await b.locator('#atlasChart').click({ position: overview.labels.Ada });
+  assert.equal(await b.textContent('#atlasName'), '#' + adaHarbor + ' · Ada');
+  await b.click('#atlasHome');
+  console.log('ok    zoomed-out red harbors have clickable usernames');
   await b.fill('#atlasQuery', 'aDa');
   await b.press('#atlasQuery', 'Enter');
   assert.equal(await b.textContent('#atlasName'), '#' + adaHarbor + ' · Ada');
