@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { checkPlayer, checkBlocks, checkSave, freeHarbor, harborRegistry, link } from '../rules.js';
+import { rewardPlots, checkPlayer, checkBlocks, checkSave, freeHarbor, harborRegistry, link } from '../rules.js';
 import { race, TRACK, week } from '../race.js';
 import { memoOf, merkleRoot, merklePath, climb } from '../proof.js';
 const GEN = '0'.repeat(64);
@@ -335,4 +335,15 @@ test('private saves have a size bound and a readable city', () => {
     JSON.stringify({ ...snapshot, padding: 'ü'.repeat(111000) }),
   ])
     assert.ok(checkSave({ s }));
+});
+
+test('reward plots require matching reviewed buildings and one completed income building per square', () => {
+  const allowed = [['house',1,2], ['cafe',1,2], ['shop',2,1], ['launch',3,2], ['road',4,4], ['farm',5,5]];
+  const city = { b: [...allowed.map(row => [...row, 2]), ['farm',22,-22,4], ['house',-23,1,1]], rate: 1e9 };
+  city.b[5][3] = 0;
+  assert.equal(rewardPlots(city).verified.length, 0);
+  assert.deepEqual(rewardPlots(city, allowed).verified, [allowed[0],allowed[2]]);
+  assert.equal(rewardPlots(city, allowed).candidates.length, 3);
+  assert.equal(rewardPlots({...city, tk:{n:'TEST'}}, allowed).verified.length, 3);
+  assert.equal(rewardPlots(null, allowed).verified.length, 0);
 });
