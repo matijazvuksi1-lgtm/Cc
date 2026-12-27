@@ -1,5 +1,5 @@
 // CLASSIC CITY game server: one shared world, live players, in step with Solana Classic.
-// Players prove who they are with an Ed25519 key made in their browser. There are no passwords.
+// The browser proves its device key first. Only the signed wallet login opens a city.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { worldMemo, heads, memoOf, merklePath, noteLine } from './proof.js';
 import { follow, publishProof, readProof, status, PRACTICE } from './chain.js';
-import { checkPlayer, checkBlocks, HEX, isObj } from './rules.js';
+import { checkPlayer, checkBlocks, checkSave, HEX, isObj } from './rules.js';
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
@@ -49,35 +49,43 @@ if ((env.RAILWAY_ENVIRONMENT || env.RENDER || fs.existsSync('/.dockerenv')) && f
   console.warn('WARNING: no permanent disk. Every city is lost at the next restart. See docs/DEPLOY.md');
 const FILE = path.join(DATA, 'world.json'),
   ANCHORS = path.join(DATA, 'anchors.jsonl');
-const world = { players: {}, saves: {}, hidden: [], usernames: {}, wallets: {}, seals: {}, late: {}, stamps: {}, race: {}, codes: {}, keys: {} };
+const world = {
+  players: {},
+  saves: {},
+  hidden: [],
+  usernames: {},
+  wallets: {},
+  seals: {},
+  late: {},
+  stamps: {},
+  race: {},
+  codes: {},
+  keys: {},
+  sessions: {},
+};
 if (fs.existsSync(FILE)) Object.assign(world, JSON.parse(fs.readFileSync(FILE, 'utf8')));
 // A username belongs to the wallet, even after unlink or city recovery.
-const reservedNames = new Map(Object.entries(world.usernames).map(([addr,name])=>[name.toLowerCase(),addr]));
-const guestName = id => 'Guest ' + id.slice(0,8);
+const reservedNames = new Map(Object.entries(world.usernames).map(([addr, name]) => [name.toLowerCase(), addr]));
+const guestName = id => 'Guest ' + id.slice(0, 8);
 function publicName(id, proposed) {
   const name = world.usernames[world.wallets[id]];
   if (name) return name;
   return typeof proposed === 'string' && !reservedNames.has(proposed.trim().normalize('NFC').toLowerCase()) ? proposed : guestName(id);
 }
-// Old links have no signed username. Preserve the city and ask to reconnect.
-for (const [id,address] of Object.entries(world.wallets)) {
-  if (!world.usernames[address]) {
-    delete world.wallets[id];
-    if (world.players[id]) delete world.players[id].wa;
-  }
-}
+// A wallet keeps its city across devices. A browser key can only identify a legacy, unclaimed city.
+const owners = new Map(Object.entries(world.wallets).map(([id, addr]) => [addr, id]));
 function usernameFor(addr, raw) {
-  if (typeof addr !== 'string' || !ADDR.test(addr)) return {err:'Select a valid wallet.'};
+  if (typeof addr !== 'string' || !ADDR.test(addr)) return { err: 'Select a valid wallet.' };
   const known = world.usernames[addr];
-  if (known) return raw !== undefined && raw !== known ? {err:'This wallet already has a username.'} : {username:known};
-  if (raw === undefined) return {needsName:true};
+  if (known) return raw !== undefined && raw !== known ? { err: 'This wallet already has a username.' } : { username: known };
+  if (raw === undefined) return { needsName: true };
   const username = typeof raw === 'string' ? raw.trim().normalize('NFC') : '';
-  if (!/^[\p{L}0-9_]{3,16}$/u.test(username) || username.length > 16)
-    return {err:'Use 3–16 letters, numbers or underscores.'};
-  if (reservedNames.has(username.toLowerCase())) return {err:'Username taken. Choose another.'};
-  return {username};
+  if (!/^[\p{L}0-9_]{3,16}$/u.test(username) || username.length > 16) return { err: 'Use 3–16 letters, numbers or underscores.' };
+  if (reservedNames.has(username.toLowerCase())) return { err: 'Username taken. Choose another.' };
+  return { username };
 }
-const walletMessage = (w, username) => linkText(w.id,w.nonce) + '\nPermanent username: ' + username;
+const walletMessage = (w, addr, username, id) =>
+  linkText(id, w.nonce) + '\nWebsite: ' + w.site + '\nWallet: ' + addr + '\nUsername: ' + username + '\nBrowser: ' + w.key;
 /* Proofs stay on disk. Memory holds only where each one starts, or a year of proofs would fill it. */
 const anchors = [],
   inProof = new Map(); // document -> number of the proof that holds it
@@ -213,10 +221,10 @@ const room4 = () => {
 };
 function walletState(id) {
   const addr = world.wallets[id];
-  return addr ? {addr, username:world.usernames[addr]} : null;
+  return addr ? { addr, username: world.usernames[addr] } : null;
 }
 function stamp(id) {
-  for (const peer of socks) if (peer.id === id) tell(peer,{t:'wallet-state', wallet:walletState(id)});
+  for (const peer of socks) if (peer.id === id) tell(peer, { t: 'wallet-state', wallet: walletState(id) });
   const p = world.players[id];
   dirty = true;
   if (!p) return;
@@ -242,25 +250,83 @@ setInterval(() => {
       dirty = true;
     }
 }, 20_000).unref();
-const walletBusy = 'Another wallet is active on this browser or network. Disconnect it or close its game first.';
-// Linking is city-wide, so check every open tab for that city before changing the binding.
+const walletBusy = 'Another wallet session is active. Close the other game on this browser or network, then try again.';
 function walletConflict(w, addr) {
-  const ips = new Set([w.ip]), keys = new Set([w.key]);
-  for (const peer of socks) if (peer.id === w.id) {
-    ips.add(peer.ip);
-    keys.add(peer.key);
-  }
   for (const peer of socks) {
-    const active = world.wallets[peer.id];
-    if (!active || peer.readyState !== 1 || peer.id === w.id) continue;
-    if (active === addr || ips.has(peer.ip) || keys.has(peer.key)) return true;
+    if (peer.readyState !== 1) continue;
+    if (peer.ip === w.ip || peer.key === w.key || world.wallets[peer.id] === addr) return true;
   }
   return false;
 }
+const digest = value => crypto.createHash('sha256').update(value).digest('hex');
+// Reconnect a live page after a short outage. Only the hash is saved. A new login replaces it.
+function enterWorld(w, id, token) {
+  w.id = id;
+  w.nonce = '';
+  socks.add(w);
+  tell(w, {
+    t: 'world',
+    id,
+    token,
+    wallet: walletState(id),
+    admin: ADMINS.has(id),
+    players: world.players,
+    save: world.saves[id] || null,
+    hidden: world.hidden,
+    chain: chainMsg(),
+  });
+}
+function login(w, m) {
+  if (m.q === 'back') {
+    if (!within('back:' + w.ip, 20)) return { err: 'Too many tries. Wait an hour.' };
+    const id = world.codes[digest(String(m.code))];
+    if (!id || world.wallets[id]) return { err: 'No unclaimed city has this code. For a linked city, sign in with its wallet.' };
+    w.legacy = id;
+    return { k: world.players[id]?.k || 1 };
+  }
+  if (m.q !== 'link-text' && m.q !== 'link') return { err: 'Sign in with your wallet first.' };
+  const addr = m.addr;
+  if (walletConflict(w, addr)) return { err: walletBusy };
+  const result = usernameFor(addr, m.username);
+  if (result.err || (m.q === 'link-text' && result.needsName)) return result;
+  if (!result.username) return { err: 'A username is required.' };
+  const { username } = result;
+  const legacy = w.legacy || world.keys[w.key] || w.key;
+  const canKeep = !world.wallets[legacy] && (world.saves[legacy] || world.players[legacy]);
+  if (w.legacy && (owners.has(addr) || !canKeep)) return { err: 'That city or wallet is already linked. Sign in without a code.' };
+  // The target comes from a verified wallet, a proven legacy browser/code or a server-generated ID.
+  const id = owners.get(addr) || (canKeep ? legacy : w.newCity);
+  const text = walletMessage(w, addr, username, id);
+  if (m.q === 'link-text') return { username, text };
+  if (typeof m.sig !== 'string' || !/^[0-9a-f]{128}$/.test(m.sig) || !signedBy(addr, Buffer.from(text), Buffer.from(m.sig, 'hex')))
+    return { err: 'The signature does not match this wallet. Please try again.' };
+  if (!owners.has(addr) && !canKeep && owners.size >= MAX_PLAYERS) return { err: 'The world is full.' };
+  const token = crypto.randomBytes(32).toString('hex');
+  const previous = [world.usernames[addr], world.wallets[id], world.sessions[id]];
+  world.usernames[addr] = username;
+  world.wallets[id] = addr;
+  world.sessions[id] = { key: w.key, hash: digest(token), until: Date.now() + 180000 };
+  dirty = true;
+  flush();
+  if (dirty) {
+    [world.usernames[addr], world.wallets[id], world.sessions[id]] = previous;
+    return { err: 'Could not save your login. Please retry.' };
+  }
+  owners.set(addr, id);
+  reservedNames.set(username.toLowerCase(), addr);
+  if (!previous[0]) {
+    for (const [other, p] of Object.entries(world.players)) if (other !== id && p.n !== publicName(other, p.n)) stamp(other);
+  }
+  stamp(id);
+  enterWorld(w, id, token);
+  return { addr, username };
+}
 async function ask(w, m) {
+  if (!w.id) return login(w, m);
   const mine = world.wallets[w.id],
     city = world.players[w.id];
-  if (m.q === 'reward-vault') return readVault(w,mine);
+  if (['link-text', 'link', 'back', 'keep', 'unlink'].includes(m.q)) return { err: 'Save and exit before changing wallets.' };
+  if (m.q === 'reward-vault') return readVault(w, mine);
   if (m.q === 'token-shop') return shop(w, mine, m);
   if (m.q === 'solc-demo') return { config: publicDemo, ...simulateSOLC(w, m.action) };
   if (m.q === 'race') {
@@ -274,75 +340,6 @@ async function ask(w, m) {
       stamp(w.id);
     }
     return { ms };
-  }
-  /* A recovery code moves a city to a new browser. The code itself stays with the player: here is only its fingerprint. */
-  if (m.q === 'keep') {
-    if (!HEX.test(m.h) || !within('keep:' + w.id, 20)) return { err: 'Try again later.' };
-    for (const h in world.codes) if (world.codes[h] === w.id) delete world.codes[h];
-    world.codes[m.h] = w.id;
-    dirty = true;
-    return {};
-  }
-  if (m.q === 'back') {
-    if (!within('back:' + w.ip, 20)) return { err: 'Too many tries. Wait an hour.' };
-    const id = world.codes[crypto.createHash('sha256').update(String(m.code)).digest('hex')];
-    if (!id) return { err: 'No city has this code.' };
-    if (id !== w.id) {
-      const mine = world.players[w.id];
-      if (w.id === w.key && mine && (mine.len > 40 || mine.b.length > 8))
-        return { err: 'This browser already has a grown city. Use another browser.' };
-      if (world.wallets[id] && walletConflict(w,world.wallets[id])) return {err:walletBusy};
-      if (w.id === w.key) forget(w.id);
-      world.keys[w.key] = id;
-      dirty = true;
-    }
-    return { k: world.players[id]?.k || 1 };
-  }
-  if (m.q === 'link-text' || m.q === 'link') {
-    if (mine && mine !== m.addr) return {err:'Unlink your current wallet first.'};
-    if (walletConflict(w,m.addr)) return {err:walletBusy};
-  }
-  if (m.q === 'link-text') {
-    const result = usernameFor(m.addr,m.username);
-    return result.username ? {...result,text:walletMessage(w,result.username)} : result;
-  }
-  if (m.q === 'link') {
-    const {username,err} = usernameFor(m.addr,m.username);
-    if (!username) return {err:err || 'A username is required.'};
-    if (
-      !ADDR.test(m.addr) ||
-      !/^[0-9a-f]{128}$/.test(m.sig) ||
-      !signedBy(m.addr, Buffer.from(walletMessage(w,username)), Buffer.from(m.sig, 'hex'))
-    )
-      return { err: 'The signature does not match this wallet.' };
-    if (!world.usernames[m.addr]) {
-      world.usernames[m.addr] = username;
-      dirty = true;
-      flush();
-      if (dirty) {
-        delete world.usernames[m.addr];
-        return {err:'Could not save your username. Please retry.'};
-      }
-      reservedNames.set(username.toLowerCase(),m.addr);
-      for (const [id,p] of Object.entries(world.players)) if (p.n !== publicName(id,p.n)) stamp(id);
-    }
-    w.nonce = crypto.randomBytes(32).toString('hex');
-    for (const [id, a] of Object.entries(world.wallets))
-      if (a === m.addr && id !== w.id) {
-        delete world.wallets[id];
-        stamp(id);
-      } // one wallet, one city
-    world.wallets[w.id] = m.addr;
-    jobs.delete(w.id);
-    stamp(w.id);
-    flush();
-    return { addr: m.addr, username };
-  }
-  if (m.q === 'unlink') {
-    delete world.wallets[w.id];
-    jobs.delete(w.id);
-    stamp(w.id);
-    return {};
   }
   if (m.q === 'stamp') return stampDoc(String(m.h), w.id, 60);
   if (m.q === 'receipt') return receiptOf(String(m.h));
@@ -429,7 +426,7 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /* Behind a proxy every player seems to have the same address. The proxy tells the real one in a header, and only
    the proxy you run may be believed. Railway and Render are known, for your own proxy set TRUST_PROXY=1. */
 const IP_HEADER = (
@@ -444,9 +441,15 @@ const rawIp = q =>
       .trim()) ||
   q.socket.remoteAddress;
 const ipOf = q => {
-  const raw = rawIp(q).toLowerCase().replace(/^::ffff:(?=\d+\.)/,'');
+  const raw = rawIp(q)
+    .toLowerCase()
+    .replace(/^::ffff:(?=\d+\.)/, '');
   if (!raw.includes(':')) return raw;
-  try {return new URL('http://['+raw+']/').hostname;} catch {return q.socket.remoteAddress;}
+  try {
+    return new URL('http://[' + raw + ']/').hostname;
+  } catch {
+    return q.socket.remoteAddress;
+  }
 };
 /* the game's own files, read once and kept ready, small and with a mark so that browsers load them only once */
 const files = new Map();
@@ -560,7 +563,7 @@ server.on('upgrade', (q, s, h) => {
       const n = perIp.get(ip) - 1;
       n > 0 ? perIp.set(ip, n) : perIp.delete(ip);
     });
-    connect(w, ip);
+    connect(w, ip, o);
   });
 });
 const tell = (w, m) => {
@@ -578,9 +581,11 @@ function leave(w, name) {
   if (!r.size) rooms.delete(name);
 }
 
-function connect(w, ip) {
+function connect(w, ip, site) {
   Object.assign(w, {
     ip,
+    site,
+    newCity: crypto.randomBytes(32).toString('hex'),
     id: null,
     key: null,
     race: null,
@@ -593,17 +598,19 @@ function connect(w, ip) {
     wrote: 0,
   });
   tell(w, { t: 'hello', nonce: w.nonce, peer: w.peer });
-  const late = setTimeout(() => w.id || w.close(4001, 'sign in'), 15_000);
+  const late = setTimeout(() => w.id || w.close(4001, 'sign in'), 120_000);
   w.on('pong', () => {
     w.alive = true;
   });
   w.on('close', () => {
     clearTimeout(late);
     socks.delete(w);
+    if (w.id) flush();
     for (const n of [...w.in]) leave(w, n);
   });
   w.on('error', () => {});
   w.on('message', raw => {
+    if (w.readyState !== 1) return;
     const now = Date.now();
     w.tokens = Math.min(120, w.tokens + ((now - w.last) / 1000) * 45);
     w.last = now;
@@ -615,8 +622,15 @@ function connect(w, ip) {
       return;
     }
     if (!isObj(m)) return;
-    if (!w.id) {
-      if (m.t !== 'auth' || !/^[0-9a-f]{64}$/.test(m.key) || !/^[0-9a-f]{128}$/.test(m.sig)) return w.close(4001, 'sign in');
+    if (!w.key) {
+      if (
+        m.t !== 'auth' ||
+        typeof m.key !== 'string' ||
+        typeof m.sig !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(m.key) ||
+        !/^[0-9a-f]{128}$/.test(m.sig)
+      )
+        return w.close(4001, 'sign in');
       const key = crypto.createPublicKey({
         key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(m.key, 'hex')]),
         format: 'der',
@@ -625,21 +639,23 @@ function connect(w, ip) {
       if (!crypto.verify(null, Buffer.from('classiccity-login:' + w.nonce), key, Buffer.from(m.sig, 'hex')))
         return w.close(4001, 'bad signature');
       w.key = m.key;
-      w.id = world.keys[m.key] || m.key; // a browser that came back with a recovery code
-      if (world.wallets[w.id] && walletConflict(w,world.wallets[w.id])) {
-        return w.close(4009,'One wallet per browser or network');
+      if (m.resume) {
+        const { id, token } = m.resume;
+        const session = typeof id === 'string' && HEX.test(id) && world.sessions[id];
+        if (
+          !session ||
+          session.key !== w.key ||
+          session.until < now ||
+          typeof token !== 'string' ||
+          !HEX.test(token) ||
+          digest(token) !== session.hash ||
+          !world.wallets[id]
+        )
+          return w.close(4003, 'sign in again');
+        if (walletConflict(w, world.wallets[id])) return w.close(4009, 'session still active');
+        return enterWorld(w, id, token);
       }
-      socks.add(w);
-      return tell(w, {
-        t: 'world',
-        id: w.id,
-        wallet: walletState(w.id),
-        admin: ADMINS.has(w.id),
-        players: world.players,
-        save: world.saves[w.id] || null,
-        hidden: world.hidden,
-        chain: chainMsg(),
-      });
+      return tell(w, { t: 'ready' });
     }
     if (m.t === 'ask' && Number.isInteger(m.n))
       return void ask(w, m)
@@ -648,6 +664,12 @@ function connect(w, ip) {
           return { err: LATER };
         })
         .then(a => tell(w, { t: 'answer', n: m.n, a }));
+    if (!w.id) return w.close(4001, 'wallet required');
+    if (m.t === 'logout') {
+      delete world.sessions[w.id];
+      dirty = true;
+      return w.close(1000, 'signed out');
+    }
     if (m.t === 'set') return tell(w, { t: 'ack', n: m.n, err: safeWrite(w, String(m.path), m.data) });
     if (m.t === 'join' && /^[a-z0-9][a-z0-9_.-]{0,47}$/.test(m.r) && w.in.size < 4) {
       const r = rooms.get(m.r) || rooms.set(m.r, new Map()).get(m.r);
@@ -658,7 +680,7 @@ function connect(w, ip) {
     if (m.t === 'leave') return leave(w, m.r);
     if (m.t === 'here' && w.in.has(m.r) && isObj(m.p) && JSON.stringify(m.p).length < 4096) {
       const r = rooms.get(m.r);
-      if ('n' in m.p) m.p.n = publicName(w.id,m.p.n);
+      if ('n' in m.p) m.p.n = publicName(w.id, m.p.n);
       r.set(w, m.p);
       const s = JSON.stringify({ t: 'peer', r: m.r, peer: w.peer, by: w.id, p: m.p });
       for (const o of r.keys()) if (o !== w && o.readyState === 1 && o.bufferedAmount < 5e5) o.send(s);
@@ -688,7 +710,7 @@ function write(w, p, d) {
     w.wrote = Date.now();
     world.players[w.id] = {
       ...d,
-      n: publicName(w.id,d.n),
+      n: publicName(w.id, d.n),
       born: old?.born || Date.now(),
       at: Date.now(),
       wa: world.wallets[w.id],
@@ -700,9 +722,17 @@ function write(w, p, d) {
     return '';
   }
   if (p === `data/users/${w.id}/save`) {
-    if (!isObj(d) || typeof d.s !== 'string' || d.s.length > 220_000) return 'bad save';
-    world.saves[w.id] = { s: d.s, t: +d.t || 0 };
+    const error = checkSave(d);
+    if (error) return error;
+    world.saves[w.id] = { s: d.s, t: Date.now() };
+    world.sessions[w.id].until = Date.now() + 180000;
     dirty = true;
+    if (d.sync === true) {
+      if (w.synced && Date.now() - w.synced < 1000) return 'slow down';
+      w.synced = Date.now();
+      flush();
+      if (dirty) return 'could not save to disk';
+    }
     return '';
   }
   if (p === 'mod/hidden' && ADMINS.has(w.id)) {

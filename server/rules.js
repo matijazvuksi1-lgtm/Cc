@@ -160,3 +160,24 @@ export function checkBlocks(d, knows) {
   }
   return '';
 }
+
+// Private game progress is only a save. Public state and token receipts have their own rules.
+export function checkSave(d) {
+  if (!isObj(d) || typeof d.s !== 'string' || Buffer.byteLength(d.s) > 220000) return 'bad save';
+  try {
+    const city = JSON.parse(d.s);
+    if (
+      city.v !== 7 ||
+      !isObj(city.res) ||
+      !Number.isInteger(city.k) ||
+      city.k < 1 ||
+      city.k > 100000 ||
+      !Array.isArray(city.b) ||
+      !city.b.every(b => isObj(b) && typeof b.id === 'string' && Number.isInteger(b.i) && Number.isInteger(b.j))
+    )
+      return 'invalid city';
+    return '';
+  } catch {
+    return 'invalid city';
+  }
+}
