@@ -24,38 +24,16 @@ function closeMobileChat() {
   $('hud').classList.remove('chatting');
   if (document.activeElement === $('ch')) $('ch').blur();
 }
-// A browser can suppress the click immediately after a drag. Handle one deliberate
-// tap on the placement bar and suppress its synthetic click, leaving keyboard and mouse alone.
-function placementTap(button) {
-  let start;
-  button.addEventListener(
+function setupMobile() {
+  // Canvas drags and pinches belong to the game. Stop the browser treating a quick
+  // drag as a fling and dropping the player's next tap on a control.
+  cv.addEventListener(
     'touchstart',
     event => {
-      start = null;
-      if (!event.cancelable) return;
-      event.preventDefault();
-      if (event.touches.length === 1 && !button.disabled) start = event.touches[0];
+      if (event.cancelable && play && !paused) event.preventDefault();
     },
     { passive: false },
   );
-  button.addEventListener('touchcancel', () => {
-    start = null;
-  });
-  button.addEventListener('touchend', event => {
-    const from = start,
-      to = event.changedTouches[0];
-    start = null;
-    if (!from || event.touches.length || to.identifier !== from.identifier || !place1 || paused) return;
-    if (
-      Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) < 14 &&
-      document.elementFromPoint(to.clientX, to.clientY) === button
-    )
-      button.click();
-  });
-}
-function setupMobile() {
-  placementTap($('pbX'));
-  placementTap($('pbY'));
   stick.hidden = false;
   stick.setAttribute('aria-hidden', 'true');
   $('tools').append($('togB'));
