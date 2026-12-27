@@ -328,6 +328,13 @@ async function netStart() {
         }
         const was = N.ready ? N.all : new Map();
         N.all = m;
+        const me = m.get(N.uid);
+        const boundName = window.__linkedWallet?.username || (me && (was.get(N.uid)?.wa || me.n === 'Guest ' + N.uid.slice(0,8)) ? me.n : null);
+        if (boundName && G.name !== boundName) {
+          G.name = boundName;
+          if (play) save();
+          N.pr?.();
+        }
         newsFrom(was, m);
         if (!s.metadata.fromCache) settle();
         fresh1();

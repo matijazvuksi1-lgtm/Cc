@@ -10,7 +10,8 @@ function dress() {
   dressing = true;
   wasLook = JSON.stringify(G.look);
   $('lk').hidden = false;
-  $('nm').value = G.name;
+  $('nm').readOnly = !!myWallet();
+  $('nm').value = myWallet() ? window.__linkedWallet.username : G.name;
   drawLook();
 }
 function drawLook() {
@@ -53,7 +54,7 @@ function drawLook() {
 $('lB').onclick = dress;
 $('lkX').onclick = () => {
   const n = noLinks(str($('nm').value, 16)).trim();
-  if (n) G.name = n;
+  if (n && !myWallet()) G.name = n;
   shutAll();
   save();
   publish();
