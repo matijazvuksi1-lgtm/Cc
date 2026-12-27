@@ -1,10 +1,10 @@
-# Classic City
+# Harbor Blocks
 
 **Build a city on your own block of a shared 3D world. Free, open source, in your browser.** In step with [Solana Classic](https://solanaclassic.io).
 
-[![Tests](https://github.com/Aidev-42/classic-city/actions/workflows/ci.yml/badge.svg)](https://github.com/Aidev-42/classic-city/actions/workflows/ci.yml) ![Three.js](https://img.shields.io/badge/3D-Three.js-06120e) ![Node.js 22](https://img.shields.io/badge/Node.js-22-06120e) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-4AE220)](LICENSE)
+[![Tests](https://github.com/matijazvuksi1-lgtm/Cc/actions/workflows/ci.yml/badge.svg)](https://github.com/matijazvuksi1-lgtm/Cc/actions/workflows/ci.yml) ![Three.js](https://img.shields.io/badge/3D-Three.js-06120e) ![Node.js 22](https://img.shields.io/badge/Node.js-22-06120e) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-4AE220)](LICENSE)
 
-### [Play now](https://classic-city-production.up.railway.app)
+### [Play now](https://cc-production-176e5d19.up.railway.app/)
 
 ![A city by day](docs/images/day.jpg)
 
@@ -18,6 +18,14 @@
 This is an unofficial fan project. SOLC inside the game is play money.
 
 ## Play
+
+Choose a mode on the start screen.
+
+- **Connect wallet** opens your online city. Choose a permanent public username the first time and sign the free login message. Return with the same wallet on any device. You can play with others and open **Your city → Wallet & shop**.
+- **Play offline** saves a separate city in this browser. You can reopen it without internet after the game files have finished downloading in a supported browser. Clearing site data removes the offline city.
+- **Your city → Save & exit** takes you back to the start screen. For an online city, wait until the game confirms the save and returns to the start before opening it somewhere else.
+
+One wallet can play online at a time per browser profile or public IP. People sharing Wi-Fi may need to take turns. Offline play stays separate.
 
 Walk with **WASD** or the arrow keys. **E** uses what is in front of you. On a phone, use the stick and the green button. A green arrow always points at your next goal.
 
@@ -36,7 +44,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:8080. Open it in a second browser to see two players.
+Open http://localhost:8080. Use HTTPS for a public deployment. Online saves need a persistent data volume and one server instance.
 
 With Docker instead: `docker compose up -d`
 
@@ -49,7 +57,7 @@ The game loads nothing from other websites, so it also works on a network withou
 ## Good to know
 
 - **Do not give the game's SOLC real value.** The server refuses impossible moves, but the economy runs in each player's browser. A cheater can stay under the limits and earn faster than an honest player.
-- Your city belongs to a key in your browser. Make a recovery code under **Your city**: it brings the city back on another device, or after you clear the browser.
+- For an old unlinked city, sign in from its original browser. On another device, enter its old game code under **Have an old city code?** before connecting an unused wallet. A linked city always needs its wallet.
 - When Solana Classic does not answer, the game counts slots by itself and catches up later.
 - Seals and the notary were tested on a local chain with Agave 3.0.14, not yet on Solana Classic itself. By default the server writes nothing to any chain.
 
