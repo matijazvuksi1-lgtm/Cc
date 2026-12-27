@@ -4,6 +4,7 @@
 //   node game/build.mjs --single   dist-single/   single player, everything in one HTML file
 //   node game/build.mjs --artifact dist-artifact/ one HTML file for a shared Claude artifact, which brings its own accounts and storage
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 const here = import.meta.dirname,
   root = path.join(here, '..'),
@@ -91,6 +92,17 @@ if (mode === 'single' || mode === 'artifact') {
     path.join(out, 'index.html'),
     page('<link rel="stylesheet" href="style.css">', list.map(f => `<script src="${f}"></script>`).join('\n')),
   );
+}
+if (mode === 'online') {
+  const hash = createHash('sha256');
+  const files = fs.readdirSync(out, { recursive: true }).sort()
+    .filter(f => fs.statSync(path.join(out, f)).isFile())
+    .map(f => {
+      hash.update(f).update(fs.readFileSync(path.join(out, f)));
+      return f === 'index.html' ? '/' : '/' + f.split(path.sep).join('/');
+    });
+  const worker = read('client', 'sw.js').replace('/* game files */ []', JSON.stringify(files)).replace('BUILD_ID', hash.digest('hex').slice(0, 20));
+  fs.writeFileSync(path.join(out, 'sw.js'), worker);
 }
 const size = d =>
   fs

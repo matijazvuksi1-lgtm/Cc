@@ -15,7 +15,7 @@ const TABS = {
   give: ['Genesis', 10],
   board: ['Board', 4],
   proof: ['Proof of History', 5],
-  real: ['Real chain', 0],
+  real: ['Wallet', 0],
   chain: ['Blocks', 16],
   eco: ['Economy', 12],
   note: ['Notary', 20],
@@ -38,7 +38,7 @@ const btn = (x, f, d, c = '') => el('button', { onclick: f, disabled: !!d, class
 function drawSoc() {
   $('tabs').replaceChildren(
     ...Object.entries(TABS)
-      .filter(([k, [, n]]) => G.step >= n || k === tab)
+      .filter(([k, [, n]]) => (k !== 'real' || !window.__solo) && (G.step >= n || k === tab))
       .map(([k, [n]]) =>
         btn(
           n,
@@ -60,7 +60,7 @@ function drawSoc() {
         ? window.__server
           ? 'The game server cannot be reached. Your city is saved on this device.'
           : window.__solo
-            ? 'This is the single-player version. Your city is saved in this browser. Run the server to play together.'
+            ? 'Offline mode saves in this browser. Choose Save & exit under Your city to return to the start screen.'
             : 'You are playing alone right now. Sign in to Claude and have the owner share this page with you to join the common world.'
         : N.write
           ? ''

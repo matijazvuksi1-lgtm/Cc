@@ -223,7 +223,7 @@ const tail1 = () => {
 let lastDoc = '',
   pubT = 0,
   busy = false,
-  cloudT = 20,
+  cloudT = 6,
   lastSave = '';
 async function publish() {
   if (!play || !N.db || !N.uid || !N.ready || !N.write || busy) return; // who only looks at the first page takes no block
@@ -243,6 +243,8 @@ async function publish() {
   if (s === lastDoc && !big) return;
   busy = true;
   try {
+    // Queue the matching private snapshot first on the same ordered connection.
+    if (window.__server && !(await cloudSave())) return;
     await N.db.doc('players/' + N.uid).set(d);
     lastDoc = s;
     publish.h = d.hold;
@@ -255,18 +257,39 @@ async function publish() {
       N.write = false;
       say('You are a visitor here', 'Your city is saved on this device only.', 4);
     }
+  } finally {
+    busy = false;
   }
-  busy = false;
 }
-async function cloudSave() {
-  if (!N.db || !N.uid || !N.ready || !N.write) return;
+async function cloudSave(sync = false) {
+  if (!N.db || !N.uid || !N.ready || !N.write || wiped || !play) return false;
   G.t = Date.now();
   const s = JSON.stringify({ ...pack(), ledger: G.ledger.slice(-300) });
-  if (s === lastSave) return;
-  lastSave = s;
+  if (!sync && s === lastSave) return true;
   try {
-    await N.db.doc(`data/users/${N.uid}/save`).set({ s, t: G.t });
-  } catch {}
+    const pending = N.db.doc(`data/users/${N.uid}/save`).set({ s, t: G.t, sync });
+    if (sync) {
+      let timer;
+      try {
+        await Promise.race([
+          pending,
+          new Promise((_, fail) => {
+            timer = setTimeout(fail, 10000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    } else await pending;
+    lastSave = s;
+    saveMessage('Saved online');
+    return true;
+  } catch {
+    if (saveNotice !== 'Waiting to save online. Keep this page open.' && play && !interrupted)
+      say('City not saved', 'Keep this page open and retry from Your city.', 6);
+    saveMessage('Waiting to save online. Keep this page open.');
+    return false;
+  }
 }
 async function netStart() {
   const C = window.claude;
@@ -294,7 +317,7 @@ async function netStart() {
     enter();
   }
   if (!db) return;
-  if (N.uid) {
+  if (!window.__server && N.uid) {
     try {
       const q = await db.doc(`data/users/${N.uid}/save`).get(),
         d = q.exists && q.data();
@@ -329,7 +352,8 @@ async function netStart() {
         const was = N.ready ? N.all : new Map();
         N.all = m;
         const me = m.get(N.uid);
-        const boundName = window.__linkedWallet?.username || (me && (was.get(N.uid)?.wa || me.n === 'Guest ' + N.uid.slice(0,8)) ? me.n : null);
+        const boundName =
+          window.__linkedWallet?.username || (me && (was.get(N.uid)?.wa || me.n === 'Guest ' + N.uid.slice(0, 8)) ? me.n : null);
         if (boundName && G.name !== boundName) {
           G.name = boundName;
           if (play) save();

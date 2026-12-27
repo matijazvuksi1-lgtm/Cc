@@ -78,108 +78,90 @@ const newsList = () =>
       ]
     : [];
 
-/* The key of a city lives in one browser. A recovery code brings the city back in any other one.
-   The code is made here, and the server only learns its fingerprint. */
-const AZ = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ',
-  canKeep = () => !!window.__server && !!N.uid;
-function newCode() {
-  const r = crypto.getRandomValues(new Uint8Array(25));
-  return [...r].map((v, i) => (i && i % 5 === 0 ? '-' : '') + AZ[v & 31]).join('');
+// A wallet city is saved on the server. Solo play stays in a separate local slot.
+const keepCard = () => [
+  el('b', {}, myWallet() ? 'Online · ' + G.name : 'Offline city'),
+  el(
+    'em',
+    {},
+    myWallet()
+      ? 'Sign in with this wallet on any device to continue.'
+      : 'Saved only in this browser. Clearing site data removes this city.',
+  ),
+  ...(myWallet() ? [btn('Wallet & shop', () => social('real'))] : []),
+  btn('Save & exit', saveExit, false, 'go'),
+  el('p', { class: 'fine', id: 'saveStatus', role: 'status' }, saveNotice),
+];
+let saveNotice = '',
+  leaving = false,
+  interrupted = false;
+function saveMessage(message) {
+  saveNotice = message;
+  if ($('saveStatus')) put($('saveStatus'), message);
 }
-const tidy = s => {
-  const x = String(s)
-    .toUpperCase()
-    .replace(/[^0-9A-Z]/g, '');
-  return x.length === 25 ? x.match(/.{5}/g).join('-') : '';
-};
-function keepSheet() {
-  const L = [
-    para(
-      'Your city belongs to a key in this browser. If you clear the browser or change your device, only a recovery code brings it back.',
-    ),
-  ];
-  if (!canKeep()) L.push(para('The game server cannot be reached right now. Try again in a moment.'));
-  else
-    L.push(
-      btn(
-        G.kc ? 'Make a new code' : 'Make my recovery code',
-        async () => {
-          const c = newCode(),
-            r = await window.__ask('keep', { h: sha(c) });
-          if (r.err) return sheet('Keep your city safe', [para(r.err)]);
-          G.kc = Date.now();
-          save();
-          await cloudSave();
-          const b = btn('Copy the code', async () => {
-            try {
-              await navigator.clipboard.writeText(c);
-              b.textContent = 'Copied';
-            } catch {
-              b.textContent = 'Copy it by hand';
-            }
-          });
-          sheet('Your recovery code', [
-            el('code', { class: 'root code' }, c),
-            para('Write it down or keep it in your password manager. It is shown only once, and an older code stops working.'),
-            el('p', { class: 'fine' }, 'Whoever has this code can play as you. It opens this game only. It is not a wallet key.'),
-            el('div', { class: 'two' }, b, btn('I saved it', shutAll, false, 'go')),
-          ]);
-        },
-        false,
-        'go',
-      ),
-    );
-  sheet('Keep your city safe', L);
-}
-const keepCard = () =>
-  !window.__server
-    ? []
-    : [
-        el('b', {}, G.kc ? 'Your city is safe' : 'Keep your city safe'),
-        el(
-          'em',
-          {},
-          G.kc
-            ? `Recovery code made on ${new Date(G.kc).toLocaleDateString('en')}.`
-            : 'It lives only in this browser. Make a recovery code.',
-        ),
-        btn(G.kc ? 'Change the code' : 'Make a code', keepSheet, false, G.kc ? '' : 'go'),
-      ];
-async function bringBack() {
-  const n = $('backN'),
-    c = tidy($('backI').value);
-  if (!c) return put(n, 'A code has 25 letters and numbers.');
-  put(n, 'Looking for your city.');
-  await window.claude.use('user');
-  const r = await window.__ask('back', { code: c });
-  if (r.err) return put(n, r.err);
+async function saveExit() {
+  if (leaving || wiped) return;
+  leaving = true;
+  saveMessage('Saving…');
+  if (window.__server) publish();
+  const ok = window.__server ? await cloudSave(true) : save();
+  if (!ok) {
+    leaving = false;
+    const message = 'Could not save. Keep this page open and try again.';
+    saveMessage(message);
+    if ($('led').hidden) panel();
+    return;
+  }
   wiped = true;
-  try {
-    localStorage.removeItem(KEY);
-    localStorage.removeItem('yesterday-mp-v1');
-  } catch {}
-  put(n, `Found it: block ${r.k}. Loading.`);
-  location.href = location.pathname;
+  if (window.__server) window.__city.close();
+  location.replace(location.pathname);
 }
-$('backB').onclick = () => {
-  $('back').hidden = !$('back').hidden;
-  if (!$('back').hidden) $('backI').focus();
-};
-$('backY').onclick = bringBack;
-$('backI').onkeydown = e => e.key === 'Enter' && bringBack();
+const connection = $('connection');
+connection.oncancel = e => e.preventDefault();
+connection.onkeydown = e => e.stopPropagation();
+$('signInAgain').onclick = () => location.replace(location.pathname);
+function lostConnection(ended) {
+  if (!play || wiped) return;
+  interrupted = true;
+  put(
+    connection.querySelector('p'),
+    ended
+      ? 'Your session ended. Sign in again to continue from your last online save.'
+      : 'Reconnecting to your city… Keep this page open while the game is paused.',
+  );
+  $('signInAgain').hidden = !ended;
+  if (!connection.open) connection.showModal();
+}
+addEventListener('city-session-ended', () => lostConnection(true));
+addEventListener('city-disconnected', () => lostConnection(false));
+addEventListener('city-reconnected', () => {
+  interrupted = false;
+  connection.close();
+  if (play && !wiped) cloudSave();
+});
+
 $('nick').onkeydown = e => {
   if (e.key !== 'Enter' || e.isComposing || $('play').disabled) return;
   e.preventDefault();
   $('play').click();
 };
-/* the first screen asks for a name once, and offers the way back */
-function startForm() {
-  const first = !G.b.length && !G.step;
-  $('nick').hidden = !first;
-  $('nick').placeholder = 'Your name (optional)';
-  $('walletStart').hidden = !window.__server;
-  if (first && !touch && document.activeElement === document.body) $('nick').focus({ preventScroll: true });
-  $('backB').hidden = !window.__server || !first;
+function startForm(local) {
+  $('nick').hidden = !!local;
+  $('onlineMode').hidden = !window.__server;
+  $('walletStart').disabled = false;
+  $('play').disabled = false;
+  put($('offlineTitle'), local ? 'Continue offline' : 'Play offline');
+  if (local)
+    put(
+      $('offlineHint'),
+      (local.name || 'My city') + ' · ' + local.b.length + (local.b.length === 1 ? ' building' : ' buildings') + ' in this browser',
+    );
+  if (!window.__server) put($('intro'), window.__solo ? 'Build a city in this browser.' : 'Build your city.');
+  if (!window.__server && !window.__solo) {
+    put($('offlineTitle'), local ? 'Continue' : 'Play');
+    $('offlineHint').hidden = true;
+    $('nick').placeholder = 'Your name (optional)';
+  }
 }
 function takeNick() {
   const n = noLinks(str($('nick').value, 16)).trim();

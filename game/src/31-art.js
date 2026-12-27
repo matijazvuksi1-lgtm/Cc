@@ -358,10 +358,10 @@ function tail1x(dt) {
     publish();
   }
   if ((cloudT -= dt) <= 0) {
-    cloudT = 40;
+    cloudT = window.__server ? 6 : 40;
     cloudSave();
   }
-  if ((saveT += dt) > 12) {
+  if (!window.__server && (saveT += dt) > 6) {
     saveT = 0;
     save();
   }

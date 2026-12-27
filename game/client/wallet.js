@@ -2,7 +2,7 @@
 // every request to the player, and the keys never leave the wallet.
 (() => {
   const found = new Map(),
-    ok = w => w?.features?.['standard:connect'] && w.features['solana:signMessage'] && w.features['solana:signTransaction'];
+    ok = w => w?.features?.['standard:connect'] && w.features['solana:signMessage'];
   const register = (...ws) => {
       for (const w of ws) if (ok(w)) found.set(w.name, w);
       return () => {};
@@ -14,7 +14,6 @@
     } catch {}
   });
   const look = () => dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: api }));
-  look();
   const hex = b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join(''),
     b64 = b => btoa(String.fromCharCode(...b)),
     un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -69,17 +68,26 @@
       look();
       return [...found.keys()];
     },
-    async link(name) {
+    async link(name, code) {
       try {
         const c = await connect(name);
         if (!c) return { err: 'The wallet shared no account.' };
+        try {
+          await window.__city.connect();
+        } catch (e) {
+          return { err: e.message || 'Unable to open the server connection.' };
+        }
+        if (code) {
+          const legacy = await window.__ask('back', { code });
+          if (legacy.err) return legacy;
+        }
         let t = await window.__ask('link-text',{addr:c.account.address});
         if (t.needsName) t = await chooseUsername(c.account.address);
         if (!t) return {err:'Wallet connection cancelled.'};
         if (t.err) return t;
         const [o] = await c.w.features['solana:signMessage'].signMessage({ account: c.account, message: new TextEncoder().encode(t.text) });
         const a = await window.__ask('link', { addr: c.account.address, username:t.username, sig: hex(o.signature) });
-        if (!a.err) localStorage.setItem('classic-wallet', name);
+        if (!a.err) try { localStorage.setItem('classic-wallet', name); } catch {}
         return a;
       } catch (e) {
         return { err: why(e) };
@@ -100,6 +108,7 @@
       try {
         if (now?.account.address !== from) await connect(localStorage.getItem('classic-wallet') || '');
         if (now?.account.address !== from) return { err: 'Switch your wallet to the linked account first.' };
+        if (!now.w.features['solana:signTransaction']) return { err: 'This wallet cannot sign transactions.' };
         const [o] = await now.w.features['solana:signTransaction'].signTransaction({ account: now.account, transaction: un64(tx) });
         return { tx: b64(o.signedTransaction) };
       } catch (e) {

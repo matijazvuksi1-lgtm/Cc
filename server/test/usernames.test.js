@@ -15,10 +15,10 @@ function identity() {
   return {
     addr: bs58.encode(raw),
     key: raw.toString('hex'),
-    sign: (text) => crypto.sign(null, Buffer.from(text), privateKey).toString('hex'),
+    sign: text => crypto.sign(null, Buffer.from(text), privateKey).toString('hex'),
   };
 }
-test('wallet names require proof, resist edits and stay reserved after unlink and restart', { timeout: 20000 }, async (t) => {
+test('one authenticated city per wallet, browser and network, saved across devices and restarts', { timeout: 20000 }, async t => {
   if (!fs.existsSync('dist/index.html')) execFileSync(process.execPath, ['game/build.mjs']);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wallet-names-'));
   const port = 19000 + crypto.randomInt(10000),
@@ -51,31 +51,35 @@ test('wallet names require proof, resist edits and stay reserved after unlink an
     for (let i = 0; i < 80; i++) {
       if (
         await fetch(url + '/health').then(
-          (r) => r.ok,
+          r => r.ok,
           () => false,
         )
       )
         break;
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await new Promise(resolve => setTimeout(resolve, 80));
     }
     ws = await login(primary);
   }
   const primary = identity();
-  async function login(user, ip = '192.0.2.1', blocked = false) {
+  async function login(user, ip = '192.0.2.1', resume = null) {
     const sock = new WebSocket('ws://127.0.0.1:' + port + '/ws', { origin: url, headers: { 'x-real-ip': ip } });
     const hello = JSON.parse((await once(sock, 'message'))[0]);
-    sock.send(JSON.stringify({ t: 'auth', key: user.key, sig: user.sign('classiccity-login:' + hello.nonce) }));
-    if (blocked) {
-      assert.equal((await once(sock, 'close'))[0], 4009);
+    sock.send(JSON.stringify({ t: 'auth', key: user.key, sig: user.sign('classiccity-login:' + hello.nonce), resume }));
+    if (resume) {
+      assert.equal((await once(sock, 'close'))[0], 4003);
       return;
     }
-    assert.equal(JSON.parse((await once(sock, 'message'))[0]).t, 'world');
+    assert.deepEqual(JSON.parse((await once(sock, 'message'))[0]), { t: 'ready' });
+    sock.on('message', data => {
+      const m = JSON.parse(data);
+      if (m.t === 'world') sock.world = m;
+    });
     return sock;
   }
   let seq = 0;
   function ask(q, fields = {}, sock = ws) {
     const n = ++seq;
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       function receive(data) {
         const m = JSON.parse(data);
         if (m.t === 'answer' && m.n === n) {
@@ -87,6 +91,27 @@ test('wallet names require proof, resist edits and stay reserved after unlink an
       sock.send(JSON.stringify({ t: 'ask', q, n, ...fields }));
     });
   }
+  async function close(sock) {
+    sock.close();
+    await once(sock, 'close');
+  }
+  async function save(sock, id, data) {
+    const reply = once(sock, 'message');
+    sock.send(JSON.stringify({ t: 'set', n: ++seq, path: 'data/users/' + id + '/save', data: { s: JSON.stringify(data), sync: true } }));
+    const ack = JSON.parse((await reply)[0]);
+    assert.equal(ack.t, 'ack');
+    return ack.err;
+  }
+  const old = { v: 7, k: 3, res: { wood: 12 }, b: [{ id: 'house', i: 3, j: 1 }] };
+  const code = 'AAAAA-AAAAA-AAAAA-AAAAA-AAAAA';
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  fs.writeFileSync(
+    path.join(dir, 'world.json'),
+    JSON.stringify({
+      saves: { [primary.key]: { s: JSON.stringify(old), t: 1 } },
+      codes: { [codeHash]: primary.key },
+    }),
+  );
   await start();
   const a = identity(),
     b = identity(),
@@ -107,23 +132,50 @@ test('wallet names require proof, resist edits and stay reserved after unlink an
   assert.match((await ask('link', signed, other)).err, /Another wallet/);
   assert.match((await ask('link-text', { addr: b.addr }, other)).err, /Another wallet/);
   assert.ok((await ask('link-text', { addr: b.addr })).err);
-  await ask('unlink');
+  assert.ok((await ask('unlink')).err);
+  assert.deepEqual(JSON.parse(ws.world.save.s), old, 'the original device may keep its old unlinked city');
+  const id = ws.world.id;
+  const resume = { id, token: ws.world.token };
+  const newer = { ...old, res: { wood: 85 }, b: [...old.b, { id: 'school', i: 2, j: 2 }] };
+  assert.equal(await save(ws, id, newer), '');
+  const disk = fs.readFileSync(path.join(dir, 'world.json'), 'utf8');
+  assert.ok(!disk.includes(resume.token));
+  assert.deepEqual(JSON.parse(JSON.parse(disk).saves[id].s), newer);
+  const sameDevice = await login(primary, '192.0.2.2');
+  assert.match((await ask('link-text', { addr: b.addr }, sameDevice)).err, /Another wallet/);
+  await close(sameDevice);
+  const third = await login(identity(), '192.0.2.3');
+  assert.match((await ask('link-text', { addr }, third)).err, /Another wallet/);
+  assert.ok((await ask('back', { code }, third)).err);
+  assert.ok((await ask('token-shop', {}, third)).err);
+  assert.equal(third.world, undefined);
+  await close(third);
+  await close(ws);
+  await login(second, '192.0.2.2', resume); // token alone is insufficient
   assert.equal((await ask('link', signed, other)).username, 'Second');
-  assert.ok((await ask('link-text', { addr })).err);
-  other.close();
-  await once(other, 'close');
+  assert.notEqual(other.world.id, id);
+  assert.equal(other.world.save, null);
+  assert.equal(await save(other, id, old), 'not yours');
+  ws = await login(primary, '::ffff:192.0.2.1');
+  assert.match((await ask('link-text', { addr })).err, /Another wallet/);
+  await close(other);
   assert.equal((await ask('link-text', { addr })).username, username);
   assert.ok((await ask('link', { addr, username, sig: a.sign(text) })).err);
   await stop();
   await start();
-  assert.ok((await ask('link-text', { addr: b.addr, username: 'gRAD_čAR' })).err);
+  assert.ok((await ask('link-text', { addr: identity().addr, username: 'gRAD_čAR' })).err);
   assert.ok((await ask('link-text', { addr, username: 'Other' })).err);
-  const known = await ask('link-text', { addr });
-  assert.equal(known.username, username);
-  assert.equal((await ask('link', { addr, username, sig: a.sign(known.text) })).username, username);
-  await login(second, '::ffff:192.0.2.1', true);
-  const otherNetwork = await login(second, '192.0.2.2');
-  await login(primary, '192.0.2.2', true);
-  otherNetwork.close();
-  await once(otherNetwork, 'close');
+  const known = await ask('link-text', { addr: b.addr });
+  assert.equal(known.username, 'Second');
+  assert.equal((await ask('link', { addr: b.addr, username: 'Second', sig: b.sign(known.text) })).username, 'Second');
+  assert.equal(ws.world.id, other.world.id, 'the same browser can switch wallets after logout');
+  assert.equal(ws.world.save, null);
+  const fresh = await login(identity(), '192.0.2.3');
+  const again = await ask('link-text', { addr }, fresh);
+  assert.equal(again.username, username);
+  assert.equal((await ask('link', { addr, username, sig: a.sign(again.text) }, fresh)).username, username);
+  assert.equal(fresh.world.id, id);
+  assert.deepEqual(JSON.parse(fresh.world.save.s), newer);
+  await close(fresh);
+  await login(primary, '192.0.2.2', resume); // newer sign-in revoked this token
 });

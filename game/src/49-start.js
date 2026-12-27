@@ -18,11 +18,86 @@ function begin() {
   look.copy(P.p);
   camD = 80;
 }
-$('play').onclick = begin;
-$('walletStart').onclick = () => {
+let offlineCity = null;
+$('play').onclick = () => {
+  if (play || leaving) return;
+  if (window.__server) {
+    window.__server = false;
+    window.__solo = true;
+    if (offlineCity) restore(offlineCity);
+  }
   begin();
-  social('real');
+  save();
 };
+function loginStatus(text, busy = false) {
+  $('loginStatus').hidden = !text;
+  put($('loginStatus'), text);
+  $('cancelLogin').hidden = !busy;
+  $('walletStart').disabled = $('play').disabled = $('backI').disabled = busy;
+  $('walletList').hidden = true;
+}
+$('cancelLogin').onclick = () => location.reload();
+$('walletStart').onclick = () => {
+  if (play || !window.__server) return;
+  if (!navigator.onLine) return loginStatus('You need internet to open your wallet city. You can play offline below.');
+  const raw = $('back').open ? $('backI').value.trim() : '';
+  const code = raw.toUpperCase().replace(/[- ]/g, '');
+  if (raw && !/^[A-Z0-9]{25}$/.test(code))
+    return loginStatus('A game code has 25 letters and numbers. Clear the field to sign in without one.');
+  const names = window.__wallet.names();
+  const select = name => walletLogin(name, code ? code.match(/.{5}/g).join('-') : '');
+  if (!names.length)
+    return loginStatus('No Solana wallet found. Open the game in a wallet browser or install a wallet such as Phantom, then try again.');
+  if (names.length === 1) return select(names[0]);
+  loginStatus('Choose your wallet to sign in.');
+  $('walletList').replaceChildren(...names.map(name => btn(name, () => select(name))));
+  $('walletList').hidden = false;
+};
+async function walletLogin(name, code) {
+  if ($('walletStart').disabled || play) return;
+  loginStatus('Open ' + name + ' and sign the free login message. No payment is needed.', true);
+  const answer = await window.__wallet.link(name, code);
+  if (answer.err) {
+    window.__city.close();
+    return loginStatus(answer.err);
+  }
+  loginStatus('Opening your online city…', true);
+  try {
+    const { save: saved, published } = window.__city.snapshot();
+    const current = saved ? JSON.parse(saved.s) : null;
+    if (saved && !validCity(current)) throw new Error('Invalid city');
+    if (published && ((!current && published.b.length) || published.len > (current?.len || 0))) {
+      // Early releases could publish before the first private save. Only rescue the matching
+      // pre-update history on the original device. The new offline slot never participates.
+      const legacy = JSON.parse(localStorage.getItem('classic-city-v1'));
+      if (
+        !validCity(legacy) ||
+        !published.len ||
+        legacy.k !== published.k ||
+        legacy.ledger?.[published.len - 1 - (legacy.len - legacy.ledger.length)]?.h !== published.head
+      ) {
+        window.__city.close();
+        return loginStatus('This older city has an incomplete save. Sign in on the original browser to recover it.');
+      }
+      restore(legacy);
+    } else if (current) restore(current);
+    if (myWallet() !== answer.addr) throw new Error('Account changed');
+    G.name = answer.username;
+    await netStart();
+    if (!N.uid || !N.ready || !N.db) throw new Error('Network unavailable');
+    begin();
+    publish();
+    say(saved || published ? 'Welcome back, ' + G.name : 'Welcome, ' + G.name, 'Online city · Autosave on', 3);
+  } catch {
+    // Never start or save a blank city on a failed restore. Reload before switching modes.
+    window.__city.close();
+    loginStatus('Could not open your city. Your server save is unchanged. Reload to try again.', true);
+    put($('cancelLogin'), 'Reload');
+  }
+}
+function validCity(s) {
+  return s && [5, 6, 7].includes(s.v) && Array.isArray(s.b) && isO(s.res);
+}
 function older(s) {
   if (s.v !== 5) return s;
   const L = [];
@@ -86,37 +161,38 @@ function restore(s) {
 }
 function boot(d) {
   let s = d?.S;
-  if (!s)
-    try {
-      s = JSON.parse(localStorage.getItem(KEY));
-    } catch {}
-  if (!s)
-    try {
-      s = JSON.parse(localStorage.getItem('yesterday-mp-v1'));
-    } catch {}
+  try {
+    s ??= JSON.parse(localStorage.getItem(KEY));
+    // Previous guest saves may continue offline. Never copy them into a wallet city.
+    if (!s && (!window.__server || !localStorage.getItem('classic-wallet')))
+      s = JSON.parse(localStorage.getItem('classic-city-v1') || localStorage.getItem('yesterday-mp-v1'));
+  } catch {}
+  offlineCity = validCity(s) ? s : null;
   size();
-  if (s && s.v >= 5 && s.v <= 7 && Array.isArray(s.b)) restore(s);
+  if (!window.__server && offlineCity) restore(offlineCity);
   else {
     ph = h2w(GEN);
     wear();
     settleIn(1);
   }
-  $('play').disabled = false;
-  put($('play'), G.b.length ? 'Continue' : 'Play');
-  startForm();
-  if (d?.play) begin();
+  startForm(offlineCity);
+  if (d?.play && !window.__server) begin();
   requestAnimationFrame(frame);
-  netStart().catch(() => {});
+  if (!window.__server && !window.__solo) netStart().catch(() => {});
+  if (window.__server && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 addEventListener('resize', size);
 addEventListener('pagehide', () => {
   if (play && !wiped) save();
 });
+addEventListener('pageshow', event => {
+  if (event.persisted && play) location.reload();
+});
 addEventListener('visibilitychange', () => {
   if (document.hidden && play && !wiped) {
     save();
     publish();
-    cloudSave();
+    if (!window.__server) cloudSave();
   }
 });
 let last = 0,
@@ -138,7 +214,7 @@ function frame(n) {
 }
 function tickFrame(n) {
   // Leave time for typing and clicks on machines using software rendering.
-  if (!play && last && n - last < 100) return;
+  if (interrupted || leaving || wiped || (!play && last && n - last < 100)) return;
   const raw = last ? (n - last) / 1000 : 1 / 60,
     d0 = Math.min(0.1, Math.max(0.001, raw));
   last = n;
@@ -208,7 +284,9 @@ function tune(a, n) {
     targets();
   }
 }
-const fonts = Promise.race([document.fonts.load('900 60px "Big Shoulders Display"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+const fonts = Promise.race([document.fonts.load('900 60px "Big Shoulders Display"'), new Promise(r => setTimeout(r, 1500))]).catch(
+  () => {},
+);
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S: pack(), play }));
 Promise.all([fonts, loadTex().catch(e => console.error('textures', e))]).then(() => {

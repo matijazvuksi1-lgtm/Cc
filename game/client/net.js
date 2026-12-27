@@ -11,7 +11,7 @@
       r.onerror = () => n(r.error);
     });
   async function identity() {
-    // the private key never leaves this browser and cannot be exported. A recovery code lets another key open the same city
+    // This non-exportable key enforces browser limits. It cannot open a wallet city on its own.
     const db = await idb(),
       ask = q =>
         new Promise((y, n) => {
@@ -20,9 +20,12 @@
         });
     let k = await ask(db.transaction('k').objectStore('k').get('me'));
     if (!k) {
-      k = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
-      await ask(db.transaction('k', 'readwrite').objectStore('k').put(k, 'me'));
+      const fresh = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
+      const store = db.transaction('k', 'readwrite').objectStore('k');
+      k = await ask(store.get('me'));
+      if (!k) await ask(store.put((k = fresh), 'me'));
     }
+    db.close();
     return k;
   }
   const S = {
@@ -37,7 +40,8 @@
     asks: new Map(),
     n: 0,
     peer: '',
-    ready: null,
+    resume: null,
+    signedIn: false,
   };
   const snap = (id, d) => ({
     id,
@@ -75,7 +79,7 @@
       updatedAt: Date.now(),
     });
   const send = m => {
-    if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(m));
+    if (S.ws?.readyState === 1 && (!S.id || S.signedIn)) S.ws.send(JSON.stringify(m));
   };
   // the newest finalized block of Solana Classic, as the server read it
   const chain = m =>
@@ -85,22 +89,45 @@
     window.__linkedWallet = value;
     window.dispatchEvent(new CustomEvent('wallet-state'));
   }
-  let tries = 0;
+  const syncEvent = name => window.dispatchEvent(new CustomEvent(name));
+  let tries = 0,
+    retry = null;
+  function reconnect() {
+    if (!S.resume || retry) return;
+    retry = setTimeout(
+      () => {
+        retry = null;
+        if (S.resume) open().catch(reconnect);
+      },
+      Math.min(12000, 800 * 2 ** tries++) + Math.random() * 400,
+    );
+  }
   async function open() {
     const key = await identity(),
       pub = hex(await crypto.subtle.exportKey('raw', key.publicKey));
     return new Promise((done, fail) => {
       const ws = (S.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'));
+      const timer = setTimeout(() => ws.close(), 15000);
       ws.onmessage = async e => {
+        if (S.ws !== ws) return;
         const m = JSON.parse(e.data);
         if (m.t === 'hello') {
           S.peer = m.peer;
-          send({
-            t: 'auth',
-            key: pub,
-            sig: hex(await crypto.subtle.sign('Ed25519', key.privateKey, new TextEncoder().encode('classiccity-login:' + m.nonce))),
-          });
+          try {
+            const sig = hex(await crypto.subtle.sign('Ed25519', key.privateKey, new TextEncoder().encode('classiccity-login:' + m.nonce)));
+            if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'auth', resume: S.resume, key: pub, sig }));
+          } catch {
+            ws.close();
+          }
+        } else if (m.t === 'ready') {
+          clearTimeout(timer);
+          done();
         } else if (m.t === 'world') {
+          clearTimeout(timer);
+          if (!m.wallet || !m.token || (S.resume && S.resume.id !== m.id)) return ws.close();
+          const resumed = !!S.resume;
+          S.resume = { id: m.id, token: m.token };
+          S.signedIn = true;
           tries = 0;
           S.id = m.id;
           setWallet(m.wallet);
@@ -116,6 +143,7 @@
           fire('players');
           fire('mod');
           if (m.chain) chain(m.chain);
+          if (resumed) syncEvent('city-reconnected');
           done();
         } else if (m.t === 'wallet-state') setWallet(m.wallet);
         else if (m.t === 'chain') chain(m);
@@ -142,16 +170,11 @@
         }
       };
       ws.onclose = e => {
-        if (e.code === 4009) {
-          const notice = document.createElement('dialog');
-          notice.style.cssText='max-width:min(420px,90vw);padding:24px;color:white;background:#16252b;margin:auto;pointer-events:auto';
-          notice.textContent='Another wallet is active on this browser or network. Close its game or unlink it, then retry. ';
-          const retry=document.createElement('button');
-          retry.textContent='Retry';
-          retry.onclick=()=>location.reload();
-          notice.oncancel=event=>event.preventDefault();
-          notice.append(retry);document.body.append(notice);notice.showModal();
-        }
+        clearTimeout(timer);
+        fail(new Error('The game server is unavailable. Try again or play offline.'));
+        if (S.ws !== ws) return;
+        S.ws = null;
+        S.signedIn = false;
         for (const w of S.wait.values()) w.n({ code: 'unavailable', message: 'offline' });
         S.wait.clear();
         for (const f of S.asks.values()) f({ err: 'The game server is offline.' });
@@ -160,14 +183,20 @@
           r.peers.clear();
           tell(r);
         }
-        fail(new Error('offline'));
-        if (e.code !== 4009) setTimeout(() => open().catch(() => {}), Math.min(20000, 800 * 2 ** tries++) + Math.random() * 600);
+        if (!S.resume) return;
+        if (e.code === 4003 || e.code === 4001 || (e.code === 4009 && tries > 6)) {
+          S.resume = null;
+          syncEvent('city-session-ended');
+          return;
+        }
+        syncEvent('city-disconnected');
+        reconnect();
       };
     });
   }
   const set = (path, data) =>
     new Promise((y, n) => {
-      if (S.ws?.readyState !== 1) return n({ code: 'unavailable', message: 'offline' });
+      if (!S.signedIn || S.ws?.readyState !== 1) return n({ code: 'unavailable', message: 'offline' });
       const k = ++S.n;
       S.wait.set(k, { y, n });
       send({ t: 'set', n: k, path, data });
@@ -186,7 +215,7 @@
       },
       onSnapshot(cb) {
         S.subs.push({ c, cb });
-        setTimeout(() => fire(c));
+        fire(c);
         return () => {};
       },
     }),
@@ -211,7 +240,7 @@
         setTimeout(() => tell(r));
         return () => {};
       },
-      connected: () => S.ws?.readyState === 1,
+      connected: () => S.signedIn && S.ws?.readyState === 1,
       leave: async () => {
         S.rooms.delete(name);
         send({ t: 'leave', r: name });
@@ -222,20 +251,37 @@
   // questions about real wallets and the real chain
   window.__ask = (q, more = {}) =>
     new Promise(y => {
-      if (S.ws?.readyState !== 1) return y({ err: 'The game server is offline.' });
+      if ((S.id && !S.signedIn) || S.ws?.readyState !== 1) return y({ err: 'The game server is offline.' });
       const n = ++S.n;
       S.asks.set(n, y);
       send({ ...more, t: 'ask', q, n });
     });
   let lobby = null;
-  const start = (S.ready = open());
+  window.__city = {
+    connect: async () => {
+      if (!window.isSecureContext || !crypto.subtle) throw new Error('Open the game with HTTPS to sign in.');
+      if (S.ws?.readyState !== 1) await open();
+    },
+    snapshot: () => {
+      if (!S.signedIn) throw new Error('Sign in again to open this city.');
+      return { save: S.save, published: S.docs.players.get(S.id) };
+    },
+    close: () => {
+      clearTimeout(retry);
+      S.resume = null;
+      if (S.signedIn) send({ t: 'logout' });
+      S.ws?.close();
+      S.ws = null;
+      S.signedIn = false;
+      S.id = null;
+      S.save = null;
+      setWallet(null);
+    },
+  };
+
   window.claude = {
     use: async k => {
-      try {
-        await start;
-      } catch {
-        return null;
-      }
+      if (!S.signedIn) return null;
       return { db, user: { id: async () => S.id, isOwner: async () => S.admin }, room: (lobby ??= room('lobby')) }[k] || null;
     },
   };

@@ -17,4 +17,10 @@ The economy itself still runs in the browser. A cheater can stay under these lim
 
 ## Who are you?
 
-Each browser makes its own Ed25519 key and signs a one-time challenge. There is no password, and the private key cannot be exported. A player can make a recovery code of 125 random bits, which lets a new browser open the same city. The server keeps only the SHA-256 of that code. Wallets only sign a message, or one transaction of 0 SOLC that the player sees first. The game never asks for a recovery phrase.
+Offline cities are stored in the browser. The service worker caches only the public game files. Opening the start screen or playing offline does not open a game session.
+
+Online login checks the browser's non-exportable Ed25519 key and a wallet signature over a fresh challenge, website, browser, wallet, city and username. The first signed login binds the wallet to its city and public username. Old game codes and browser keys can identify an unclaimed city only. The game never asks for a wallet key or recovery phrase.
+
+Only one active session is allowed per wallet, browser profile or public IP on this server. Shared connections can block other players. This limit cannot identify a physical computer. Use a single instance behind a trusted proxy that overwrites the configured IP header.
+
+A running page can resume briefly after losing its connection. It needs both the browser proof and a random token held in memory. The server stores its hash and an expiry renewed on saves. Signing in again replaces it. Use **Your city → Save & exit** to save to disk and close your session. The server volume contains private game saves and should be backed up and kept private.

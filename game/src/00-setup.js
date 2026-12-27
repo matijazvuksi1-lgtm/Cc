@@ -13,7 +13,7 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
   R2 = Math.SQRT1_2;
 const seed = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
-const KEY = 'classic-city-v1';
+const KEY = window.__server ? 'harbor-offline-v1' : 'classic-city-v1';
 let G,
   era = 0,
   play = false,

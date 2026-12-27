@@ -27,13 +27,28 @@
 </div>
 <div class="over" id="start"><div class="in">
   <h1>Harbor Blocks</h1>
-  <p>Every player is a block on the chain. Build your city, prove its history, and grow the chain together.</p>
-  <input id="nick" maxlength="16" aria-label="Your name" autocomplete="nickname" spellcheck="false" hidden>
-  <button class="go" id="play" disabled>Loading the city</button>
-  <button id="walletStart" hidden>Connect wallet / Token shop</button>
-  <button id="backB" hidden>I already have a city</button>
-  <div id="back" hidden><input id="backI" maxlength="40" placeholder="Your recovery code" aria-label="Your recovery code" autocomplete="off" spellcheck="false"><button id="backY">Bring it back</button><p class="fine" id="backN" role="status">You made this code in your city, under Your city.</p></div>
-  <p class="fine">Unofficial fan game about Solana Classic. SOLC in this game is play money. Wallet linking is optional. The token shop uses real Solana tokens. City credits cannot be withdrawn. <a href="<!-- source -->" target="_blank" rel="noopener">Open source, see the code</a>.</p>
+  <p id="intro">Build your city. Choose where to save it.</p>
+  <div id="onlineMode" hidden>
+    <button class="go mode" id="walletStart" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v14a2 2 0 0 0 2 2h15V7M21 11h-5a3 3 0 0 0 0 6h5z"/></svg>
+      <span>Connect wallet <small>Online · Play on any device</small></span><i aria-hidden="true">→</i>
+    </button>
+    <div id="walletList" hidden></div>
+    <p id="loginStatus" role="status" hidden></p>
+    <button id="cancelLogin" hidden>Cancel</button>
+    <details id="back"><summary>Have an old city code?</summary>
+      <input id="backI" maxlength="40" placeholder="Old game recovery code" aria-label="Old game recovery code" autocomplete="off" spellcheck="false">
+      <p class="fine">For an unlinked city only. Enter its game code, then connect a new wallet.</p>
+    </details>
+  </div>
+  <div id="offlineMode">
+    <button class="mode" id="play" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-7h4v7"/></svg>
+      <span><b id="offlineTitle">Loading the city</b><small id="offlineHint">Solo · This browser only</small></span><i aria-hidden="true">→</i>
+    </button>
+    <input id="nick" maxlength="16" aria-label="Offline name" autocomplete="nickname" placeholder="Offline name (optional)" spellcheck="false" hidden>
+  </div>
+  <p class="fine">City SOLC is play money. The online shop uses real Solana tokens. <a href="<!-- source -->" target="_blank" rel="noopener">Source code</a></p>
 </div></div>
 <div class="over" id="led" hidden><div class="card" role="dialog" aria-labelledby="ledH">
   <h2 id="ledH"></h2><p id="ledP"></p><div class="cd" id="safe" hidden></div><h3>Today</h3><ul id="jobs"></ul><h3>Your Proof of History</h3><p class="fine" id="ver"></p><ol id="blocks"></ol>
@@ -44,6 +59,7 @@
 <div class="over" id="soc" hidden><div class="card" role="dialog" aria-labelledby="socH"><h2 id="socH">Together</h2><div id="tabs"></div><div id="socB"></div><div class="btns"><button id="socX">Close</button></div></div></div>
 <div class="over" id="lk" hidden><div class="card" role="dialog" aria-labelledby="lkH"><h2 id="lkH">Your look</h2><div class="form"><input id="nm" maxlength="16" aria-label="Your name in the game" autocomplete="off"></div><p class="fine" id="lkL"></p><div id="lkB"></div><div class="btns"><button class="go" id="lkX">Done</button><button id="lkR">Surprise me</button></div></div></div>
 <div class="over" id="sk" hidden><div class="card" role="dialog" aria-labelledby="skH"><h2 id="skH"></h2><p>Stop the needle in the green part.</p><div id="skT"><i id="skZ"></i><i id="skN"></i></div><div class="btns"><button class="go" id="skB">Now<small class="key"> · Space</small></button><b id="skP"></b></div></div></div>
+<dialog id="connection" class="card"><h2>Connection lost</h2><p role="status"></p><button id="signInAgain" hidden>Back to start</button></dialog>
 <div id="fade"></div>
 <div id="jump"><div id="jumpK" class="big"></div><div id="jumpH"></div></div>
 <div class="over" id="ins" hidden><div class="card" role="dialog" aria-labelledby="insH"><h2 id="insH"></h2><div id="insB"></div><div class="btns"><button class="go" id="insU">Upgrade</button><button id="insX">Close</button><button id="insR">Remove</button></div></div></div>

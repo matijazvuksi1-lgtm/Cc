@@ -49,10 +49,18 @@ const pack = () => ({
     at: HERE.k,
   }),
   save = () => {
+    if (wiped) return false;
+    if (window.__server) return cloudSave();
     G.t = Date.now();
     try {
       localStorage.setItem(KEY, JSON.stringify(pack()));
-    } catch {}
+      saveMessage('Saved in this browser');
+      return true;
+    } catch {
+      saveMessage('Browser storage is full or disabled.');
+      say('Could not save offline', 'Allow browser storage and try again.', 5);
+      return false;
+    }
   };
 const note = entry,
   chainOk = () => {

@@ -6,13 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import crypto from 'node:crypto';
+import bs58 from 'bs58';
 
 const PORT = 8300 + Math.floor(Math.random() * 500),
   URL0 = `http://127.0.0.1:${PORT}`,
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'classic-'));
 const start = () =>
   spawn(process.execPath, ['server/server.js'], {
-    env: { ...process.env, PORT, DATA_DIR: data, FOLLOW_CHAIN: '0', RAILWAY_VOLUME_MOUNT_PATH: '' },
+    // The browser contexts share loopback. Simulate different networks for this multiplayer test only.
+    // The real IP/browser limits are exercised separately in usernames.test.js.
+    env: { ...process.env, PORT, IP_HEADER: 'sec-websocket-key', DATA_DIR: data, FOLLOW_CHAIN: '0', RAILWAY_VOLUME_MOUNT_PATH: '' },
     stdio: 'inherit',
   });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,37 +42,82 @@ const browser = await chromium.launch({
   ],
 });
 const bad = [];
+const wallets = new Map();
 async function player(name, path = '/') {
   const page = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
-  page.on('pageerror', e => bad.push(name + ': ' + e.message));
+  page.on('pageerror', e => {
+    bad.push(name + ': ' + e.message);
+    console.error(e);
+  });
   page.on('console', m => m.type() === 'error' && bad.push(name + ': ' + m.text()));
   page.on(
     'request',
     r => !r.url().startsWith(URL0) && !/^(data|blob):/.test(r.url()) && bad.push(name + ' asked another site: ' + r.url()),
   );
+  const first = !wallets.has(name);
+  if (first) wallets.set(name, crypto.generateKeyPairSync('ed25519'));
+  const pair = wallets.get(name);
+  const addr = bs58.encode(pair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
+  await page.exposeFunction('testProof', m => Array.from(crypto.sign(null, Buffer.from(m), pair.privateKey)));
+  await page.addInitScript(address => {
+    window.addEventListener('wallet-standard:app-ready', event =>
+      event.detail.register({
+        name: 'Test wallet',
+        features: {
+          'standard:connect': { connect: async () => ({ accounts: [{ address }] }) },
+          'solana:signMessage': {
+            signMessage: async ({ message }) => [{ signature: new window.Uint8Array(await window.testProof(Array.from(message))) }],
+          },
+          'solana:signTransaction': {
+            signTransaction: () => {
+              throw new Error('Unexpected transaction');
+            },
+          },
+        },
+      }),
+    );
+  }, addr);
+  if (!first)
+    await page.addInitScript(() => {
+      // Even a newer, larger offline city must not win over the signed-in wallet's save.
+      window.localStorage.setItem(
+        'harbor-offline-v1',
+        JSON.stringify({
+          v: 7,
+          name: 'Offline',
+          res: {},
+          b: Array(4).fill({ id: 'house', i: 1, j: 1 }),
+          t: Date.now() + 100000,
+        }),
+      );
+    });
   await page.goto(URL0 + path);
-  await page.waitForSelector('#play:not([disabled])', { timeout: 90_000 });
+  await page.waitForSelector('#play:not([disabled])', { timeout: 90000 });
   assert.equal(await page.evaluate(() => window.__tx), null, 'the pictures were loaded');
-  if (name === 'Ada') {
-    await page.locator('#nick').fill(name);
-    await page.locator('#walletStart').click();
-    await page.evaluate(() => { __y.ren.render = () => {}; });
-    await page.getByRole('button', { name: 'View game currency' }).click({timeout:15000});
-    await page.getByText('Link a wallet below to check your tokens.').waitFor({timeout:15000});
+  await page.evaluate(() => {
+    __y.ren.render = () => {};
+  });
+  await page.click('#walletStart');
+  if (first) {
+    await page.fill('input[name=username]', name);
+    await page.click('button[type=submit]');
+  }
+  await until(name + ' signed in', () => page.evaluate(() => __y.N.ready && !document.querySelector('#hud').hidden), 20000).catch(
+    async e => {
+      throw new Error(e.message + ' ' + (await page.textContent('#loginStatus')));
+    },
+  );
+  assert.equal(await page.evaluate(() => __y.G.name), name);
+  if (name === 'Ada' && first) {
+    await page.click('#ecoB');
+    await page.getByRole('button', { name: 'Wallet & shop' }).click();
+    await page.getByRole('button', { name: 'View game currency' }).click({ timeout: 15000 });
     await page.getByText(process.env.PROJECT_TOKEN_MINT || 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC').waitFor();
     await page.getByText('Building rewards · Preview').waitFor();
     await page.getByText('Approved rewards · Solana').waitFor();
-    assert.equal(await page.evaluate(() => __y.G.name), name);
     console.log('ok    wallet shortcut and Solana token shop');
     await page.click('#socX');
-    return page;
   }
-  await page.evaluate(n => {
-    const f = document.querySelector('#nick');
-    if (!f.hidden) f.value = n;
-    document.querySelector('#play').click();
-    __y.ren.render = () => {}; // no graphics card here: the picture was drawn once, that is enough
-  }, name);
   return page;
 }
 const build = p =>
@@ -122,9 +171,33 @@ try {
   for (const p of ['/../package.json', '/%2e%2e/server/server.js', '/.env']) assert.equal((await fetch(URL0 + p)).status, 404);
   const look = await (await browser.newContext()).newPage();
   await look.goto(URL0);
-  await look.waitForFunction(() => window.__y?.N.ready, null, { timeout: 90_000 });
-  await sleep(1500);
-  assert.equal((await (await fetch(URL0 + '/health')).json()).players, 0, 'looking takes no block');
+  await look.waitForSelector('#play:not([disabled])', { timeout: 90000 });
+  await look.evaluate(() => {
+    __y.ren.render = () => {};
+  });
+  await look.click('#walletStart');
+  assert.match(await look.textContent('#loginStatus'), /No Solana wallet/);
+  await look.fill('#nick', 'Solo');
+  await look.click('#play');
+  await build(look);
+  assert.equal(await look.evaluate(() => __y.G.b.length), 1);
+  assert.equal(await look.evaluate(() => __y.N.uid), null);
+  const health = await (await fetch(URL0 + '/health')).json();
+  assert.equal(health.players, 0, 'offline takes no block');
+  assert.equal(health.online, 0);
+  await look.evaluate(() => window.navigator.serviceWorker.ready.then(() => true));
+  await look.waitForFunction(() => !!window.navigator.serviceWorker.controller);
+  await look.context().setOffline(true);
+  await look.click('#ecoB');
+  await look.locator('#safe button.go').click();
+  await look.waitForSelector('#start:not([hidden]) #play:not([disabled])', { timeout: 90000 });
+  await look.evaluate(() => {
+    __y.ren.render = () => {};
+  });
+  assert.equal(await look.textContent('#offlineTitle'), 'Continue offline');
+  await look.click('#play');
+  assert.deepEqual(await look.evaluate(() => [__y.G.name, __y.G.b.length, __y.N.uid]), ['Solo', 1, null]);
+  console.log('ok    offline mode saves a city and reopens without a network');
   await look.close();
   const a = await player('Ada'),
     b = await player('Bruno');
@@ -153,34 +226,28 @@ try {
   assert.ok(ms > 13_000 && ms < 60_000, 'lap: ' + ms);
   console.log('ok    Bruno drove a lap in', ms / 1000, 'seconds');
   await until('Ada sees his time', () => a.evaluate(() => __y.raceBoard()[0]?.[1] === 'Bruno'));
-  // a friend's link, a recovery code, and a browser that has never been here
   const c = await player('Carla', '/?visit=' + (await a.evaluate(() => __y.G.k)));
   await until('a link opens the city of a friend', async () => (await c.evaluate(() => __y.HERE.k)) === (await a.evaluate(() => __y.G.k)));
   await a.evaluate(() => {
-    __y.shutAll();
-    document.querySelector('#ecoB').click();
-    document.querySelector('#safe button').click();
+    __y.G.res.wood = 78;
+    __y.G.rewardPreview = { start: 12345, saved: 17, perSecond: 0.1 };
   });
-  await a.click('#insB button.go');
-  await a.waitForSelector('#insB .code');
-  const code = await a.textContent('#insB .code');
-  assert.match(code, /^([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/);
-  assert.ok(!fs.existsSync(path.join(data, 'world.json')) || !fs.readFileSync(path.join(data, 'world.json'), 'utf8').includes(code));
   const id = await a.evaluate(() => __y.N.uid),
     houses = await a.evaluate(() => __y.G.b.length);
+  assert.ok(houses > 0);
+  await a.evaluate(() => {
+    __y.shutAll();
+    document.querySelector('#ecoB').click();
+  });
+  await a.locator('#safe button.go').click();
+  await a.waitForSelector('#start:not([hidden]) #play:not([disabled])', { timeout: 90000 });
+  assert.equal(await a.textContent('#offlineTitle'), 'Play offline');
   await a.close();
-  const d = await (await browser.newContext()).newPage();
-  await d.goto(URL0);
-  await d.waitForSelector('#play:not([disabled])', { timeout: 90_000 });
-  await d.click('#backB');
-  await d.fill('#backI', 'AAAAA-AAAAA-AAAAA-AAAAA-AAAAA');
-  await d.click('#backY');
-  await until('a wrong code opens nothing', async () => /No city/.test(await d.textContent('#backN')));
-  await d.fill('#backI', code.toLowerCase().replaceAll('-', ' '));
-  await d.click('#backY');
-  await until('the code brings the city back in a new browser', () =>
-    d.evaluate(([i, n]) => window.__y?.N.uid === i && __y.G.b.length === n && __y.G.name === 'Ada', [id, houses]).catch(() => false),
-  );
+  const d = await player('Ada');
+  assert.deepEqual(await d.evaluate(() => [__y.N.uid, __y.G.b.length, __y.G.name]), [id, houses, 'Ada']);
+  assert.deepEqual(await d.evaluate(() => [__y.G.res.wood, __y.G.rewardPreview.saved]), [78, 17]);
+  assert.equal(await d.evaluate(() => JSON.parse(window.localStorage.getItem('harbor-offline-v1')).name), 'Offline');
+  console.log('ok    signed wallet restored its buildings and name in a new browser');
   await d.close();
   await c.close();
   const h = 'ab'.repeat(32),
@@ -193,7 +260,9 @@ try {
   await until('the server comes back', up);
   assert.equal((await (await fetch(`${URL0}/receipt/${h}`)).json()).pending, true);
   assert.equal((await (await fetch(URL0 + '/health')).json()).players, 3);
-  await until('the player is back by himself', () => b.evaluate(() => __y.N.state !== 'alone' && __y.N.lobby.length === 1));
+  await until('the player is back by himself', () =>
+    b.evaluate(() => __y.N.room.connected() && !document.querySelector('#connection').open && __y.N.lobby.length === 1),
+  );
   assert.deepEqual(
     bad.filter(x => !/WebSocket|ERR_CONNECTION/.test(x)),
     [],

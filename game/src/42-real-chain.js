@@ -2,14 +2,18 @@
 const SOL9 = n => (n / 1e9).toLocaleString('en', { maximumFractionDigits: 9 }),
   short = a => a.slice(0, 6) + '…' + a.slice(-6),
   txLink = s =>
-    el('a', { class: 'lnk', href: SITE + '/explorer/tx/' + s, target: '_blank', rel: 'noopener noreferrer' }, 'See it in the real explorer');
+    el(
+      'a',
+      { class: 'lnk', href: SITE + '/explorer/tx/' + s, target: '_blank', rel: 'noopener noreferrer' },
+      'See it in the real explorer',
+    );
 const cName = () => (CH.own ? 'the practice chain' : 'Solana Classic'),
   RL = { bal: null, note: '', job: null, busy: '', chk: {} },
   mySeal = () => (window.__server && N.uid ? N.all.get(N.uid)?.sl : null),
   myWallet = () => (window.__server ? window.__linkedWallet?.addr : null);
 addEventListener('wallet-state', () => {
-  if (!play) return;
-  G.name = window.__linkedWallet?.username || ('Guest ' + (N.uid || '').slice(0,8));
+  if (!play || wiped || !myWallet()) return;
+  G.name = window.__linkedWallet.username;
   save();
   N.pr?.();
   drawReal();
@@ -99,46 +103,18 @@ function realTab(B) {
   }
   const wa = myWallet(),
     sl = mySeal(),
-    names = window.__wallet.names(),
     b = (x, f, c = '') => btn(x, f, !!RL.busy, c);
   L.push(el('h3', {}, 'Your wallet'));
-  if (!wa)
-    L.push(
-      el(
-        'p',
-        {},
-        names.length
-          ? 'Choose a permanent username the first time you link a wallet. Sign a free message to confirm.'
-          : 'No Solana wallet found in this browser. Install one that can sign transactions, then reload the page.',
-      ),
-      el(
-        'div',
-        { class: 'two' },
-        ...names.map(n => b(RL.busy === 'link' ? 'Look at your wallet' : `Link ${n}`, () => realDo('link', () => window.__wallet.link(n)), 'go')),
-      ),
-      el('p', { class: 'fine' }, 'Nobody here needs your seed phrase or private key.'),
-    );
-  else
-    L.push(
-      kv([
-        ['Username', window.__linkedWallet.username],
-        ['Address', short(wa)],
-        ['Real SOLC', RL.bal === null ? 'not read yet' : SOL9(RL.bal)],
-      ]),
-      el('p', { class: 'fine' }, 'Read only. The game cannot move your real SOLC, and it has no value inside the game.'),
-      el(
-        'div',
-        { class: 'two' },
-        b(RL.busy === 'balance' ? 'Reading' : 'Read my balance', readBal),
-        b('Unlink', () =>
-          realDo('unlink', async () => {
-            RL.bal = null;
-            RL.job = null;
-            return window.__ask('unlink');
-          }),
-        ),
-      ),
-    );
+  if (!wa) return B.replaceChildren(para('Sign in from the start screen to open your online city.'));
+  L.push(
+    kv([
+      ['Username', window.__linkedWallet.username],
+      ['Address', short(wa)],
+      ['Real SOLC', RL.bal === null ? 'not read yet' : SOL9(RL.bal)],
+    ]),
+    el('p', { class: 'fine' }, 'Read only. The game cannot move your real SOLC, and it has no value inside the game.'),
+    el('div', { class: 'two' }, b(RL.busy === 'balance' ? 'Reading' : 'Read my balance', readBal), b('Save & exit', saveExit)),
+  );
   L.push(tokenPanel(wa), rewardPreview(), claimPanel(wa));
   if (wa) {
     L.push(
@@ -192,7 +168,13 @@ function realTab(B) {
     else
       L.push(
         b(
-          RL.busy === 'seal' ? 'Preparing' : RL.busy === 'send' ? 'Waiting for the wallet and the chain' : sl ? 'Seal again' : 'Seal my city',
+          RL.busy === 'seal'
+            ? 'Preparing'
+            : RL.busy === 'send'
+              ? 'Waiting for the wallet and the chain'
+              : sl
+                ? 'Seal again'
+                : 'Seal my city',
           sealNow,
           'go',
         ),
@@ -258,7 +240,8 @@ function infra(b) {
   if (b.id === 'arch') L.push(['Entries kept', `${n1(G.ledger.length)} of ${n1(G.len)}`], ['Room for', n1(LIM())]);
   if (b.id === 'clock') L.push(['Hashes', n1(G.poh.n)], ['Speed', '1,000 a second']);
   if (L.length) o.push(kv(L));
-  if (b.id === 'wallet' || b.id === 'explorer') o.push(btn(b.id === 'wallet' ? 'Your real wallet' : 'The real chain', () => social('real')));
+  if (b.id === 'wallet' || b.id === 'explorer')
+    o.push(btn(b.id === 'wallet' ? 'Your real wallet' : 'The real chain', () => social('real')));
   if (b.id === 'explorer' || b.id === 'clock') o.push(btn('Watch the blocks', () => social('chain'), false, 'go'));
   if (b.id === 'amm') o.push(btn('Open the market', () => menu('trade'), false, 'go'));
   if (b.id === 'launch' && done(b)) {
@@ -268,7 +251,11 @@ function infra(b) {
     } else {
       const i = el('input', { id: 'tkn', maxLength: 8, placeholder: 'Name of your coin' });
       o.push(
-        el('p', {}, 'Launch one coin. It gets one billion units, all of them in the pool, and 100 SOLC of liquidity that stays locked for good.'),
+        el(
+          'p',
+          {},
+          'Launch one coin. It gets one billion units, all of them in the pool, and 100 SOLC of liquidity that stays locked for good.',
+        ),
         el(
           'div',
           { class: 'form' },

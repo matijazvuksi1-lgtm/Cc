@@ -569,39 +569,75 @@ button:focus-visible {
   color: #a9c0b0;
 }
 #start {
-  place-items: end start;
-  padding: 5vh 5vw;
-}
-#start h1 {
-  font-size: clamp(76px, 14vw, 168px);
-  color: #fff;
-}
-#start p {
-  font-size: 21px;
-  max-width: 470px;
-  margin: 12px 0 18px;
-  color: #fff;
-  font-weight: 800;
+  place-items: safe end start;
+  padding: clamp(12px, 5vh, 60px) 5vw;
+  z-index: 2;
+  background: linear-gradient(90deg, #04100a60, transparent 80%);
 }
 #start .in {
-  background: var(--night);
-  border-radius: 12px;
-  padding: 26px 28px 20px;
-  max-width: 540px;
+  width: min(458px, 100%);
+  border: 1px solid #41604d;
+  border-radius: 20px;
+  padding: clamp(18px, 3.2vw, 30px);
+  background: #06120ef5;
+  box-shadow: 0 18px 64px #001c1640;
 }
 #start h1 {
-  font-size: clamp(60px, 10vw, 104px);
+  font-size: clamp(50px, 14vw, 76px);
+  color: #fff;
 }
-#start .go {
-  font-size: 24px;
-  min-height: 64px;
-  padding: 12px 44px;
+@media (max-width: 424px) {
+  #start .mode { gap: 10px; padding: 10px 12px; }
+  #start .mode small { font-size: 13px; }
+  #start #intro { font-size: 16px; }
 }
-#start .fine {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 16px 0 0;
-  color: #a9c0b0;
+#intro { margin: 12px 0 20px; font-size: 18px; }
+#start .fine { margin-top: 12px; line-height: 1.35; }
+#start .mode {
+  width: 100%;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 21px;
+  text-align: left;
+  min-height: 72px;
+  border-radius: 12px;
+}
+.mode svg {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mode small { display: block; font-size: 15px; margin-top: 4px; font-weight: 600; }
+.mode i { font: 24px system-ui; margin-left: auto; }
+.mode:not(:disabled):hover { border-color: #fff; }
+#offlineMode { margin-top: 12px; }
+#offlineMode small { color: #b6d6c5; }
+#start #nick, #start #backI {
+  width: 100%;
+  max-width: none;
+  margin: 8px 0 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+#start summary { cursor: pointer; color: #bdd9c8; font-size: 14px; padding: 5px 0; }
+#start #back { margin: 4px 0 0; }
+#loginStatus { margin: 12px 0; color: var(--gold); }
+#walletList button, #connection button { margin: 8px 8px 0 0; }
+#connection { color: white; border: 1px solid #41604d; max-width: 400px; }
+#connection::backdrop { background: #0009; }
+@media (max-height: 520px) {
+  #start { padding: 10px 4vw; }
+  #start .in { padding: 14px 18px; }
+  #start h1 { font-size: 44px; }
+  #start #intro { margin: 5px 0 8px; font-size: 15px; }
+  #start .mode { min-height: 52px; padding: 6px 12px; font-size: 18px; }
+  #start .fine, #offlineMode, #start #nick { margin-top: 6px; }
 }
 .btns {
   display: flex;
@@ -1468,16 +1504,6 @@ select {
   padding: 8px 14px;
   margin-bottom: 12px;
 }
-#backB {
-  min-height: 64px;
-  margin-left: 8px;
-}
-#back {
-  margin-top: 16px;
-}
-#start #back .fine {
-  margin-top: 8px;
-}
 #safe {
   margin-top: 16px;
 }
@@ -1543,9 +1569,6 @@ select {
   #race b {
     font-size: 42px;
   }
-  #backB {
-    margin: 10px 0 0;
-  }
 }
 .racing #tools,
 .racing #talk,
@@ -1563,10 +1586,7 @@ select {
   min-width: 0;
 }
 
-#start { z-index: 2; }
 #start input { pointer-events: auto; touch-action: auto; caret-color: #06120e; }
 #start input:focus { outline: 3px solid var(--ok); }
-#start #walletStart { min-height: 64px; margin: 6px 0; }
-#start #backB { display: block; margin: 6px 0 0; min-height: 44px; }
 #socB details { margin-top: 12px; }
 #socB summary { cursor: pointer; color: var(--ok); }
