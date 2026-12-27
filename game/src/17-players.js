@@ -336,6 +336,7 @@ async function netStart() {
       for (const d of s.docs)
         if (d.id === 'chain') chainRead(d.data() || {});
         else for (const i of d.data()?.ids || []) N.hid.add(String(i));
+      refreshAtlas();
     },
     () => {},
   );
@@ -362,6 +363,7 @@ async function netStart() {
         newsFrom(was, m);
         if (!s.metadata.fromCache) settle();
         fresh1();
+        refreshAtlas();
         if (!$('soc').hidden && document.activeElement?.tagName !== 'INPUT') drawSoc();
       },
       () => {
@@ -380,7 +382,7 @@ function settle() {
   }
   if (!G.born) G.born = Date.now();
   const used = p => p.k === G.k && (p.born < G.born || (p.born === G.born && p.id < N.uid));
-  if (others().some(used) || (!N.all.has(N.uid) && others().some(p => p.k === G.k))) {
+  if (!window.__server && (others().some(used) || (!N.all.has(N.uid) && others().some(p => p.k === G.k)))) {
     const t = new Set(others().map(p => p.k)),
       was = HERE.k === G.k;
     let k = 1;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { checkPlayer, checkBlocks, checkSave, link } from '../rules.js';
+import { checkPlayer, checkBlocks, checkSave, freeHarbor, harborRegistry, link } from '../rules.js';
 import { race, TRACK, week } from '../race.js';
 import { memoOf, merkleRoot, merklePath, climb } from '../proof.js';
 const GEN = '0'.repeat(64);
@@ -65,6 +65,29 @@ test('invented hashes are refused', () => {
 test('nobody hashes faster than time', () =>
   assert.equal(checkPlayer('a', p(5, { pn: 5e6 }), all), 'that many hashes do not fit in that time'));
 test('a block has one owner', () => assert.equal(checkPlayer('b', p(), all), 'block taken'));
+test('one fixed harbor per wallet, including unpublished cities and later seas', () => {
+  const world = {
+    players: { a: { k: 7 }, legacy: { k: 4 } },
+    saves: { a: { s: '{"k":1}' }, b: { s: '{"k":5}' }, c: { s: '{"k":7}' } },
+    wallets: { a: 'A', b: 'B', c: 'C', d: 'D' },
+    harbors: { d: 1 },
+  };
+  world.harbors = harborRegistry(world);
+  assert.deepEqual(world.harbors, { a: 7, b: 5, c: 2, d: 1 });
+  assert.equal(freeHarbor(world, 'legacy'), 4);
+  assert.equal(freeHarbor(world, 'b'), 5);
+  assert.equal(freeHarbor(world, 'new'), 3);
+  assert.equal(checkPlayer('a', p(4, { k: 6 }), all), 'wrong harbor');
+  assert.equal(checkPlayer('new', p(1, { k: 5 }), all, Date.now(), 3), 'wrong harbor');
+  assert.equal(checkSave({ s: JSON.stringify({ v: 7, k: 2, res: {}, b: [] }) }, 3), 'wrong harbor');
+  assert.equal(checkSave({ s: JSON.stringify({ v: 7, k: 3, at: 2, res: {}, b: [] }) }, 3), '');
+  const many = { players: {}, saves: {}, wallets: {} };
+  for (let i = 0; i < 1000; i++) many.wallets['city' + i] = 'wallet' + i;
+  many.harbors = harborRegistry(many);
+  assert.equal(new Set(Object.values(many.harbors)).size, 1000);
+  assert.equal(freeHarbor(many, 'next'), 1001);
+  assert.deepEqual(harborRegistry(many), many.harbors);
+});
 test('no sudden riches', () => {
   assert.equal(checkPlayer('a', p(4, { hold: 90000 }), all), 'balance grew too fast');
   assert.notEqual(checkPlayer('b', p(3, { k: 2, hold: 90000 }), all), '');

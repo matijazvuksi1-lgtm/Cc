@@ -8,11 +8,55 @@ const sumRes = g => RES.reduce((a, k) => a + (g?.[k] || 0), 0);
 const okRes = g => isObj(g) && Object.entries(g).every(([k, v]) => RES.includes(k) && Number.isFinite(v) && v >= 0 && v <= 1e7);
 const grows = (a, b) => RES.every(k => (b?.[k] || 0) >= (a?.[k] || 0));
 
-export function checkPlayer(id, d, all, now = Date.now()) {
+// A harbor number doubles as the existing block number. Keep the terrain, buildings,
+// public links and travel destinations of every city that predates the world map.
+const validHarbor = k => Number.isInteger(k) && k >= 1 && k <= 100000;
+function savedHarbor(save) {
+  try {
+    return save && JSON.parse(save.s).k;
+  } catch {
+    return null;
+  }
+}
+export function harborRegistry(world) {
+  const taken = new Set(Object.values(world.players).map(p => p.k));
+  const homes = {};
+  const ids = Object.keys(world.wallets).filter(id => world.wallets[id]);
+  // Reserve all existing published and saved locations before assigning any gaps.
+  for (const id of ids) if (world.players[id]) homes[id] = world.players[id].k;
+  const claim = (id, k) => {
+    if (!homes[id] && validHarbor(k) && !taken.has(k)) {
+      taken.add(k);
+      homes[id] = k;
+    }
+  };
+  for (const id of ids) claim(id, world.harbors?.[id]);
+  for (const id of ids) if (!homes[id]) claim(id, savedHarbor(world.saves[id]));
+  let next = 1;
+  for (const id of ids) if (!homes[id]) {
+    while (taken.has(next)) next++;
+    claim(id, next);
+  }
+  return homes;
+}
+
+export function freeHarbor(world, id) {
+  if (world.harbors[id]) return world.harbors[id];
+  if (world.players[id]) return world.players[id].k;
+  const taken = new Set([...Object.values(world.harbors), ...Object.values(world.players).map(p => p.k)]);
+  const preferred = savedHarbor(world.saves[id]);
+  if (validHarbor(preferred) && !taken.has(preferred)) return preferred;
+  let k = 1;
+  while (taken.has(k)) k++;
+  return validHarbor(k) ? k : null;
+}
+
+export function checkPlayer(id, d, all, now = Date.now(), harbor = all[id]?.k) {
   if (!isObj(d)) return 'not an object';
   const old = all[id];
   if (typeof d.n !== 'string' || d.n.length > 16) return 'bad name';
-  if (!Number.isInteger(d.k) || d.k < 1 || d.k > 1e5) return 'bad block';
+  if (!validHarbor(d.k)) return 'bad block';
+  if (harbor !== undefined && d.k !== harbor) return 'wrong harbor';
   for (const [o, p] of Object.entries(all)) if (o !== id && p.k === d.k) return 'block taken';
   if (
     !Array.isArray(d.b) ||
@@ -162,20 +206,19 @@ export function checkBlocks(d, knows) {
 }
 
 // Private game progress is only a save. Public state and token receipts have their own rules.
-export function checkSave(d) {
+export function checkSave(d, harbor) {
   if (!isObj(d) || typeof d.s !== 'string' || Buffer.byteLength(d.s) > 220000) return 'bad save';
   try {
     const city = JSON.parse(d.s);
     if (
       city.v !== 7 ||
       !isObj(city.res) ||
-      !Number.isInteger(city.k) ||
-      city.k < 1 ||
-      city.k > 100000 ||
+      !validHarbor(city.k) ||
       !Array.isArray(city.b) ||
       !city.b.every(b => isObj(b) && typeof b.id === 'string' && Number.isInteger(b.i) && Number.isInteger(b.j))
     )
       return 'invalid city';
+    if (harbor !== undefined && city.k !== harbor) return 'wrong harbor';
     return '';
   } catch {
     return 'invalid city';

@@ -199,6 +199,28 @@ async function testPhone() {
       type,
       touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })),
     });
+  await page.tap('#worldB');
+  assert.match(await page.textContent('#atlasCount'), /1,000 · Preview/);
+  assert.match(await page.textContent('#atlasInfo'), /wallet/);
+  await page.tap('#atlasAll');
+  assert.equal(await page.getAttribute('#atlasAll', 'aria-pressed'), 'true');
+  await touch('touchStart', [[156, 390], [234, 390]]);
+  await touch('touchMove', [[76, 390], [314, 390]]);
+  await touch('touchEnd');
+  await page.waitForSelector('#atlasAll[aria-pressed=false]');
+  assert.equal(await page.evaluate(() => __y.zoomU), 1, 'map gestures never zoom the 3D city');
+  await page.fill('#atlasQuery', '#1000');
+  await page.tap('#atlasSearch');
+  assert.match(await page.textContent('#atlasName'), /^#1000 /);
+  assert.ok(await page.locator('#atlasGo').isHidden(), 'empty harbors cannot be claimed with a tap');
+  await rotate(568, 270);
+  await page.waitForFunction(() => document.getElementById('atlasChart').width === 568 * 2);
+  assert.match(await page.textContent('#atlasName'), /^#1000 /);
+  await page.tap('#atlasHome');
+  assert.match(await page.textContent('#atlasName'), /^#1 · Harbor/);
+  await rotate(390, 844);
+  await page.tap('#atlasGo');
+  assert.ok(await page.locator('#atlas').isHidden());
   const stick = await page.locator('#stick').boundingBox();
   const x = stick.x + stick.width / 2,
     y = stick.y + stick.height / 2;
@@ -275,7 +297,7 @@ async function testPhone() {
         root.style.setProperty('--bottom', '21px');
       }
       for (const b of extra) b.hidden = false;
-      const rects = ['stick', 'dash', 'act', 'tools', 'res', 'ecoB', 'mm', 'goal'].map(id => document.getElementById(id).getBoundingClientRect());
+      const rects = ['stick', 'dash', 'act', 'tools', 'res', 'ecoB', 'mm', 'worldB', 'goal'].map(id => document.getElementById(id).getBoundingClientRect());
       const tools = document.getElementById('tools');
       const fits = tools.scrollWidth <= tools.clientWidth + 1;
       for (const b of extra) b.hidden = true;
@@ -373,8 +395,20 @@ try {
   await build(a);
   await build(b);
   await until('Ada sees the city of Bruno', () => a.evaluate(() => [...__y.N.all.values()].some(p => p.n === 'Bruno' && p.b.length)));
-  await b.evaluate(() => __y.go([...__y.N.all.values()].find(p => p.n === 'Ada').k));
+  const adaHarbor = await a.evaluate(() => __y.G.k);
+  await b.click('#worldB');
+  assert.match(await b.textContent('#atlasCount'), /^2 \/ 1,000 claimed/);
+  await b.fill('#atlasQuery', 'aDa');
+  await b.press('#atlasQuery', 'Enter');
+  assert.equal(await b.textContent('#atlasName'), '#' + adaHarbor + ' · Ada');
+  assert.equal(await b.textContent('#atlasGo'), 'Visit');
+  await b.click('#atlasGo');
   await until('they meet on one block', () => a.evaluate(() => __y.N.peers.some(p => p.presence.n === 'Bruno')));
+  await b.click('#worldB');
+  await b.click('#atlasHome');
+  assert.equal(await b.textContent('#atlasGo'), 'Go home');
+  await b.click('#atlasGo');
+  await until('Bruno returns to his own harbor', () => b.evaluate(() => __y.HERE.k === __y.G.k && __y.G.b.length === 1));
   await until('Ada reads in the news what Bruno built', async () => {
     await b.evaluate(() => {
       const y = __y;
@@ -411,6 +445,11 @@ try {
   assert.equal(await a.textContent('#offlineTitle'), 'Play offline');
   await a.close();
   const d = await player('Ada');
+  assert.equal(await d.evaluate(() => __y.G.k), adaHarbor);
+  await d.click('#worldB');
+  assert.equal(await d.textContent('#atlasName'), '#' + adaHarbor + ' · Ada');
+  await d.keyboard.press('Escape');
+  await d.waitForSelector('#atlas', { state: 'hidden' });
   assert.deepEqual(await d.evaluate(() => [__y.N.uid, __y.G.b.length, __y.G.name]), [id, houses, 'Ada']);
   assert.deepEqual(await d.evaluate(() => [__y.G.res.wood, __y.G.rewardPreview.saved]), [78, 17]);
   assert.equal(await d.evaluate(() => JSON.parse(window.localStorage.getItem('harbor-offline-v1')).name), 'Offline');

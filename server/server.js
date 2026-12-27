@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { worldMemo, heads, memoOf, merklePath, noteLine } from './proof.js';
 import { follow, publishProof, readProof, status, PRACTICE } from './chain.js';
-import { checkPlayer, checkBlocks, checkSave, HEX, isObj } from './rules.js';
+import { checkPlayer, checkBlocks, checkSave, freeHarbor, harborRegistry, HEX, isObj } from './rules.js';
 import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
@@ -118,7 +118,9 @@ if (fs.existsSync(ANCHORS)) {
     }
   }
 }
-let dirty = false;
+const homes = harborRegistry(world);
+let dirty = JSON.stringify(homes) !== JSON.stringify(world.harbors);
+world.harbors = homes;
 function flush() {
   if (!dirty) return;
   const tmp = FILE + '.tmp';
@@ -152,6 +154,7 @@ function backup() {
   }
 }
 backup();
+flush();
 setInterval(backup, 3_600_000).unref();
 
 /* ---------- Solana Classic is the clock of this world ---------- */
@@ -221,7 +224,7 @@ const room4 = () => {
 };
 function walletState(id) {
   const addr = world.wallets[id];
-  return addr ? { addr, username: world.usernames[addr] } : null;
+  return addr ? { addr, username: world.usernames[addr], harbor: world.harbors[id] } : null;
 }
 function stamp(id) {
   for (const peer of socks) if (peer.id === id) tell(peer, { t: 'wallet-state', wallet: walletState(id) });
@@ -269,6 +272,7 @@ function enterWorld(w, id, token) {
     id,
     token,
     wallet: walletState(id),
+    harbors: Object.values(world.harbors),
     admin: ADMINS.has(id),
     players: world.players,
     save: world.saves[id] || null,
@@ -301,18 +305,26 @@ function login(w, m) {
   if (typeof m.sig !== 'string' || !/^[0-9a-f]{128}$/.test(m.sig) || !signedBy(addr, Buffer.from(text), Buffer.from(m.sig, 'hex')))
     return { err: 'The signature does not match this wallet. Please try again.' };
   if (!owners.has(addr) && !canKeep && owners.size >= MAX_PLAYERS) return { err: 'The world is full.' };
+  // Reserve on a verified login, before any client save. A disconnect before the
+  // first building or a simultaneous login from another city cannot take this spot.
+  const newHarbor = !world.harbors[id];
+  const harbor = freeHarbor(world, id);
+  if (!harbor) return { err: 'The world is full.' };
   const token = crypto.randomBytes(32).toString('hex');
   const previous = [world.usernames[addr], world.wallets[id], world.sessions[id]];
   world.usernames[addr] = username;
   world.wallets[id] = addr;
+  world.harbors[id] = harbor;
   world.sessions[id] = { key: w.key, hash: digest(token), until: Date.now() + 180000 };
   dirty = true;
   flush();
   if (dirty) {
     [world.usernames[addr], world.wallets[id], world.sessions[id]] = previous;
+    if (newHarbor) delete world.harbors[id];
     return { err: 'Could not save your login. Please retry.' };
   }
   owners.set(addr, id);
+  if (newHarbor) all({ t: 'harbor', k: harbor });
   reservedNames.set(username.toLowerCase(), addr);
   if (!previous[0]) {
     for (const [other, p] of Object.entries(world.players)) if (other !== id && p.n !== publicName(other, p.n)) stamp(other);
@@ -703,7 +715,7 @@ function write(w, p, d) {
     if (Date.now() - w.wrote < 400) return 'slow down';
     if (!world.players[w.id] && Object.keys(world.players).length >= MAX_PLAYERS) return 'the chain is full';
     if (JSON.stringify(d)?.length > 48_000) return 'too large';
-    const e = checkPlayer(w.id, d, world.players) || checkBlocks(d, classic.knows);
+    const e = checkPlayer(w.id, d, world.players, Date.now(), world.harbors[w.id]) || checkBlocks(d, classic.knows);
     if (e) {
       console.warn('refused', w.id.slice(0, 8), e);
       return e;
@@ -724,7 +736,7 @@ function write(w, p, d) {
     return '';
   }
   if (p === `data/users/${w.id}/save`) {
-    const error = checkSave(d);
+    const error = checkSave(d, world.harbors[w.id]);
     if (error) return error;
     world.saves[w.id] = { s: d.s, t: Date.now() };
     world.sessions[w.id].until = Date.now() + 180000;

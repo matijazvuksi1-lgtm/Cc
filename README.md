@@ -23,9 +23,12 @@ Choose a mode on the start screen.
 
 - **Connect wallet** opens your online city. Choose a permanent public username the first time and sign the free login message. Return with the same wallet on any device. You can play with others and open **Your city → Wallet & shop**.
 - **Play offline** saves a separate city in this browser. You can reopen it without internet after the game files have finished downloading in a supported browser. Clearing site data removes the offline city.
+- **World** opens a sea with 1,000 harbors. Drag the map and pinch or scroll to zoom. **Show all** shows the whole sea. Search for a public username or a number like **#42**. Select a player's island and choose **Visit**. Choose **My harbor → Go home** to return.
 - **Your city → Save & exit** takes you back to the start screen. For an online city, wait until the game confirms the save and returns to the start before opening it somewhere else.
 
 One wallet can play online at a time per browser profile or public IP. People sharing Wi-Fi may need to take turns. Offline play stays separate.
+
+The server reserves your harbor at your first signed login, even if you leave before building. Your harbor number is your existing city block number. The same wallet returns to it on other devices. Each additional sea holds another 1,000 harbors up to the server's player limit. Offline players can preview the map without taking a place online. The reservation is part of the server save and has no separate fee or token.
 
 Walk with **WASD** or the arrow keys. **E** uses what is in front of you. On a phone, use the stick and the green button. A green arrow always points at your next goal.
 

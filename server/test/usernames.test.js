@@ -135,6 +135,9 @@ test('one authenticated city per wallet, browser and network, saved across devic
   assert.ok((await ask('unlink')).err);
   assert.deepEqual(JSON.parse(ws.world.save.s), old, 'the original device may keep its old unlinked city');
   const id = ws.world.id;
+  assert.equal(ws.world.wallet.harbor, old.k);
+  assert.deepEqual(ws.world.harbors, [old.k], 'an invalid signature does not reserve a harbor');
+  assert.equal(await save(ws, id, { ...old, k: 99 }), 'wrong harbor');
   const resume = { id, token: ws.world.token };
   const newer = { ...old, res: { wood: 85 }, b: [...old.b, { id: 'school', i: 2, j: 2 }] };
   assert.equal(await save(ws, id, newer), '');
@@ -154,6 +157,10 @@ test('one authenticated city per wallet, browser and network, saved across devic
   await login(second, '192.0.2.2', resume); // token alone is insufficient
   assert.equal((await ask('link', signed, other)).username, 'Second');
   assert.notEqual(other.world.id, id);
+  const secondHarbor = other.world.wallet.harbor;
+  assert.equal(secondHarbor, 1);
+  assert.deepEqual(new Set(other.world.harbors), new Set([old.k, 1]));
+  assert.equal(await save(other, other.world.id, old), 'wrong harbor');
   assert.equal(other.world.save, null);
   assert.equal(await save(other, id, old), 'not yours');
   ws = await login(primary, '::ffff:192.0.2.1');
@@ -169,12 +176,14 @@ test('one authenticated city per wallet, browser and network, saved across devic
   assert.equal(known.username, 'Second');
   assert.equal((await ask('link', { addr: b.addr, username: 'Second', sig: b.sign(known.text) })).username, 'Second');
   assert.equal(ws.world.id, other.world.id, 'the same browser can switch wallets after logout');
+  assert.equal(ws.world.wallet.harbor, secondHarbor, 'even an unpublished harbor survives a restart');
   assert.equal(ws.world.save, null);
   const fresh = await login(identity(), '192.0.2.3');
   const again = await ask('link-text', { addr }, fresh);
   assert.equal(again.username, username);
   assert.equal((await ask('link', { addr, username, sig: a.sign(again.text) }, fresh)).username, username);
   assert.equal(fresh.world.id, id);
+  assert.equal(fresh.world.wallet.harbor, old.k, 'a new device restores the same harbor');
   assert.deepEqual(JSON.parse(fresh.world.save.s), newer);
   await close(fresh);
   await login(primary, '192.0.2.2', resume); // newer sign-in revoked this token
