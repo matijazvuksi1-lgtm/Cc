@@ -388,7 +388,7 @@ $('reset').onclick = () => {
 };
 let wiped = false;
 $('copy').onclick = async () => {
-  const s = `HARBOR BLOCKS: my block has ${city.pop} people and ${G.b.filter(b => TYPE[b.id].g !== 'deco').length} buildings, with ${G.poh.n.toLocaleString('en')} Proof of History hashes behind it.`;
+  const s = `My city in Rush Harbor has ${city.pop} people and ${G.b.filter(b => TYPE[b.id].g !== 'deco').length} buildings, with ${G.poh.n.toLocaleString('en')} Proof of History hashes behind it.`;
   try {
     await navigator.clipboard.writeText(s);
     put($('copy'), 'Copied');

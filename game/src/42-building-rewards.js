@@ -1,82 +1,126 @@
-// Display only. Browser income is never sent as evidence for a treasury withdrawal.
-function rewardPreview() {
-  const box = el('div', { class: 'cd' }, el('b', {}, 'Building rewards · Preview'));
-  const clock = G.rewardPreview;
-  const now = Date.now();
-  const elapsed = clock ? Math.min(3600, Math.max(0, (now - clock.start) / 1000)) : 0;
-  const earned = clock ? clock.saved + elapsed * clock.perSecond : 0;
-  const buildings = G.b.filter((b) => Number.isFinite(b.rate) && b.rate > 0);
-  const perSecond = buildings.reduce((a, b) => a + b.rate, 0);
-  box.append(
-    para('Estimate based on the gross income of your buildings at check-in. No tokens can be withdrawn from this preview.'),
-    kv([
-      ['Earning buildings', String(buildings.length)],
-      ['Current income', (perSecond * 60).toFixed(2) + ' city SOLC/min'],
-      ['Saved estimate', earned.toFixed(3) + ' city SOLC'],
-      ['Time left', !clock ? 'Check in to start' : elapsed >= 3600 ? 'Paused' : Math.ceil((3600 - elapsed) / 60) + ' min'],
-    ]),
-    para('After one hour the total freezes. Check in again to keep earning.'),
-    btn(
-      clock ? 'Check in again' : 'Check in for 1 hour',
-      () => {
-        G.rewardPreview = {
-          saved: clock ? clock.saved + Math.min(3600, Math.max(0, (Date.now() - clock.start) / 1000)) * clock.perSecond : 0,
-          start: Date.now(),
-          perSecond,
-        };
-        save();
-        drawReal();
-      },
-      !perSecond,
-      'go',
-    ),
-    btn('Refresh estimate', () => drawReal()),
-  );
-  if (!perSecond) box.append(para('Build income-producing buildings and wait for residents to spend.'));
-  return box;
-}
-let vaultState = {},
-  vaultBusy = false;
-function claimPanel(wa) {
-  const box = el('div', { class: 'cd' }, el('b', {}, 'Approved rewards · Solana'));
-  if (vaultState.payer !== wa) vaultState = { payer: wa };
-  if (!wa) {
-    box.append(para('Link a wallet below to check for an approved payout.'));
-    return box;
-  }
-  const v = vaultState;
-  async function run(sign) {
-    if (vaultBusy || myWallet() !== wa || v !== vaultState) return;
-    vaultBusy = true;
-    drawReal();
-    try {
-      const r = sign ? await window.__wallet.claimReward(wa, v.tx) : await window.__ask('reward-vault');
-      if (myWallet() === wa) vaultState = { ...r, payer: wa };
-    } catch {
-      vaultState = { payer: wa, err: 'Check your wallet history before retrying.' };
-    } finally {
-      vaultBusy = false;
-      drawReal();
+// Display server snapshots only. Local income, saves and device time cannot authorize a claim.
+let rewardView = {},
+  rewardBusy = false;
+async function rewardAction(wa, action, asset) {
+  if (rewardBusy || myWallet() !== wa || rewardView.payer !== wa) return;
+  const before = rewardView;
+  rewardBusy = true;
+  drawReal();
+  const ask = (op, more = {}) => window.__ask('building-rewards', { action: op, asset, ...more });
+  try {
+    let reply;
+    if (action === 'submit') {
+      if (!before.claim || before.claim.payer !== wa) return;
+      reply = await window.__wallet.claimReward(wa, before.claim.tx);
+    } else if (action === 'sign') {
+      if (!before.offer || before.offer.asset !== asset) return;
+      const signed = await window.__wallet.requestReward(wa, before.offer.text);
+      if (myWallet() !== wa) return;
+      reply = signed.err ? signed : await ask('request', { sig: signed.sig });
+    } else {
+      reply = await ask(action);
     }
+    if (myWallet() !== wa || before !== rewardView) return;
+    if (reply.rush && reply.sats) rewardView = { ...reply, payer: wa, read: Date.now() };
+    else
+      rewardView = {
+        ...before,
+        claim: null,
+        err: reply.err,
+        note: reply.note,
+        offer: reply.text ? { asset, text: reply.text, amount: reply.amount } : null,
+      };
+  } catch {
+    if (before === rewardView)
+      rewardView = { ...before, claim: null, offer: null, err: 'Connection lost. Check your wallet before retrying.' };
+  } finally {
+    rewardBusy = false;
+    drawReal();
   }
-  if (v.paused || v.empty) box.append(para('No approved payout available for this wallet.'));
-  if (v.err || v.note) box.append(para(v.err || v.note));
-  if (v.tx)
+}
+
+function buildingRewards(wa) {
+  const box = el('div', { class: 'cd', id: 'buildingRewards' }, el('b', {}, 'Building rewards'));
+  if (rewardView.payer !== wa) {
+    rewardView = { payer: wa };
+    Promise.resolve().then(() => rewardAction(wa, 'status'));
+  }
+  const v = rewardView;
+  const button = (text, action, asset, disabled = false, style = 'go') =>
+    btn(text, () => rewardAction(wa, action, asset), rewardBusy || disabled, style);
+  if (v.rush) {
+    const pair = el('div', { class: 'harborFunds' });
+    const open = [v.rush, v.sats].some((a) => a.state === 'Open');
+    const paused = [v.rush, v.sats].every((a) => a.state === 'Paused');
+    for (const k of ['rush', 'sats']) {
+      const a = v[k];
+      const card = el(
+        'div',
+        { class: 'fund ' + k },
+        el('span', {}, k === 'rush' ? 'RUSH' : 'Bitcoin · cbBTC'),
+        el('strong', {}, a.earned + ' ' + a.label),
+        el('small', {}, a.state),
+      );
+      if (a.rate) card.append(el('em', {}, a.rate + ' ' + a.label + ' per building per hour'));
+      if (a.ms) {
+        const remaining = Math.max(0, a.ms - (Date.now() - v.read));
+        card.append(
+          el('em', {}, remaining ? Math.ceil(remaining / 60000) + ' min left · ' + a.active + ' buildings' : 'Hour complete'),
+        );
+      }
+      if (a.pending) {
+        card.append(el('em', {}, a.amount + ' ' + a.label + (a.approved ? ' · Approval on file' : ' · Awaiting review')));
+        if (a.approved) card.append(button('Check claim', 'prepare', k));
+      } else if (a.available) card.append(button('Request ' + a.label, 'challenge', k));
+      pair.append(card);
+    }
+    box.append(el('em', {}, 'On Solana · Bitcoin rewards use cbBTC and are shown in sats.'), pair);
+    if (paused) box.append(para('Rewards are paused. Check-ins start when the pool is funded and rates are set.'));
+    else box.append(para('Refresh for the latest balance. Each payout needs a review and your wallet signature.'));
     box.append(
-      para('Claim ' + v.amount + ' tokens from the separate rewards account.'),
-      para('Token mint'),
-      el('code', { class: 'root' }, v.mint),
-      para('From vault'),
-      el('code', { class: 'root' }, v.source),
-      para('To your token account'),
-      el('code', { class: 'root' }, v.recipient),
-      para(
-        'You pay the SOL network fee.' +
-          (v.create ? ' Your wallet will also fund a new token account.' : '') +
-          ' Reject any transaction that sends your tokens or approves another account.',
-      ),
-      btn('Review and sign claim', () => run(true), vaultBusy, 'go'),
+      kv([
+        ['Income buildings', String(v.candidates)],
+        ['Verified for rewards', String(v.count)],
+      ]),
+      el('em', {}, 'Check in to earn for up to one hour, even while away. Your total then stays put until you check in again.'),
     );
-  box.append(btn(vaultBusy ? 'Waiting…' : 'Check approved rewards', () => run(false), vaultBusy));
+    if (!paused && !v.count)
+      box.append(
+        para(
+          v.candidates
+            ? 'Your buildings need verification before they can earn.'
+            : 'Build a house, farm or shop and finish construction.',
+        ),
+      );
+    if (v.offer) {
+      const { asset, amount, text } = v.offer;
+      box.append(
+        para('Request ' + amount + ' ' + v[asset].label + ' for review. This free signature does not transfer funds.'),
+        el('code', { class: 'root' }, text),
+        button('Sign request', 'sign', asset),
+      );
+    }
+    if (v.claim) {
+      const c = v.claim;
+      box.append(
+        para('Claim ' + c.amount + ' ' + v[c.asset].label + ' on Solana mainnet.'),
+        el('em', {}, 'Token mint'),
+        el('code', { class: 'root' }, c.mint),
+        el('em', {}, 'From reward account'),
+        el('code', { class: 'root' }, c.source),
+        el('em', {}, 'To your token account'),
+        el('code', { class: 'root' }, c.recipient),
+        para(
+          'You pay the SOL network fee.' +
+            (c.create ? ' A new token account also costs SOL.' : '') +
+            ' Reject any request to send your tokens or grant access to your wallet.',
+        ),
+        button('Review and sign claim', 'submit', c.asset),
+      );
+    }
+    box.append(button('Check in for 1 hour', 'check', undefined, !v.count || !open));
+  }
+  if (v.err || v.note) box.append(el('p', { role: 'status' }, v.err || v.note));
+  box.append(button(rewardBusy ? 'Checking rewards…' : 'Refresh rewards', 'status', undefined, false, ''));
   return box;
 }

@@ -163,7 +163,7 @@ const redrawNote = () => {
 function receipt(r) {
   const a = NTR.rc[r.h],
     o = {
-      what: 'Harbor Blocks notary receipt',
+      what: 'Rush Harbor notary receipt',
       sha256: r.h,
       file: r.n || undefined,
       city: G.k,

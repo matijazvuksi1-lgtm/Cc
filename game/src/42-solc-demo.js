@@ -16,7 +16,7 @@ async function shopRequest(action, order) {
       price: shopView.price,
     });
     if (payer !== myWallet()) return;
-    if (data.err) shopView = { ...shopView, payer, err: data.err };
+    if (data.err) shopView = { ...shopView, ...data, order: undefined, payer, err: data.err };
     else {
       shopView = { ...data, payer, orders: data.orders || (data.order ? [data.order] : shopView.orders) };
       if (data.paid) shopSig = '';
@@ -32,25 +32,23 @@ function tokenPanel(wa) {
   if (shopView.payer !== wa) {
     shopView = { payer: wa };
     shopSig = '';
+    if (wa) Promise.resolve().then(() => myWallet() === wa && shopRequest('info'));
   }
   const d = shopView;
   const box = el(
     'div',
     { class: 'cd' },
-    el('b', {}, 'Token shop · Solana mainnet'),
-    el('em', {}, 'Real tokens · City SOLC is play money. No cash rewards.'),
+    el('b', {}, 'RUSH shop · Solana mainnet'),
+    el('em', {}, 'Pay with real RUSH. City SOLC is play money.'),
   );
   const button = (label, action) => btn(label, () => shopRequest(action), shopWait, 'go');
   if (d.err) box.append(para(d.err));
   if (shopWait) box.append(para('Checking…'));
   if (!d.mint) {
-    box.append(button('View game currency', 'info'));
+    if (!shopWait) box.append(button('View game currency', 'info'));
     return box;
   }
-  box.append(
-    para('Game currency · ' + (d.symbol || (d.mint === 'C5pNdLTiWANL4BXxHa43Pwf9msD6CoAcVtKfDA2pSoLC' ? 'SCS' : 'Solana token'))),
-    el('code', { class: 'root' }, d.mint),
-  );
+  box.append(para('Game currency · ' + d.symbol), el('code', { class: 'root' }, d.mint));
   if (!wa) {
     box.append(para('Link a wallet below to check your tokens.'));
     return box;
@@ -64,9 +62,9 @@ function tokenPanel(wa) {
     return box;
   }
   if (d.balance !== undefined) box.append(para('Available · ' + d.balance + ' ' + d.symbol));
-  if (!d.order) box.append(button('Check token balance', 'balance'));
+  if (!d.order) box.append(button('Check RUSH balance', 'balance'));
   if (!d.enabled) box.append(para('New purchases are paused.'));
-  else if (!d.order) box.append(button('Review workshop badge · ' + d.price + ' tokens', 'order'));
+  else if (!d.order) box.append(button('Review workshop badge · ' + d.price + ' RUSH', 'order'));
   else
     box.append(
       el('b', {}, 'Workshop badge · ' + d.price + ' ' + d.symbol),

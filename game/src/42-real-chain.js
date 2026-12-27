@@ -104,18 +104,17 @@ function realTab(B) {
   const wa = myWallet(),
     sl = mySeal(),
     b = (x, f, c = '') => btn(x, f, !!RL.busy, c);
-  L.push(el('h3', {}, 'Your wallet'));
+  const classicStatus = L.shift();
   if (!wa) return B.replaceChildren(para('Sign in from the start screen to open your online city.'));
   L.push(
-    kv([
-      ['Username', window.__linkedWallet.username],
-      ['Address', short(wa)],
-      ['Real SOLC', RL.bal === null ? 'not read yet' : SOL9(RL.bal)],
-    ]),
+    el('h3', {}, window.__linkedWallet.username + ' · ' + short(wa)),
+    tokenPanel(wa), buildingRewards(wa),
+    el('h3', {}, 'Solana Classic'),
+    classicStatus,
+    kv([['Real SOLC', RL.bal === null ? 'not read yet' : SOL9(RL.bal)]]),
     el('p', { class: 'fine' }, 'Read only. The game cannot move your real SOLC, and it has no value inside the game.'),
     el('div', { class: 'two' }, b(RL.busy === 'balance' ? 'Reading' : 'Read my balance', readBal), b('Save & exit', saveExit)),
   );
-  L.push(tokenPanel(wa), rewardPreview(), claimPanel(wa));
   if (wa) {
     L.push(
       el('h3', {}, 'Seal your city'),

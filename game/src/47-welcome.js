@@ -20,7 +20,7 @@ async function invite(e) {
     url = `${location.origin}/?visit=${G.k}`,
     was = b.textContent;
   try {
-    if (touch && navigator.share) await navigator.share({ title: 'Harbor Blocks', text: `Visit my city on block ${G.k}.`, url });
+    if (touch && navigator.share) await navigator.share({ title: 'Rush Harbor', text: `Visit my city on block ${G.k}.`, url });
     else {
       await navigator.clipboard.writeText(url);
       b.textContent = 'Link copied';
@@ -88,7 +88,13 @@ const keepCard = () => [
       ? 'Sign in with this wallet on any device to continue.'
       : 'Saved only in this browser. Clearing site data removes this city.',
   ),
-  ...(myWallet() ? [btn('Wallet & shop', () => social('real'))] : []),
+  ...(myWallet() ? [
+    btn('Wallet & shop', () => social('real')),
+    btn('Building rewards', () => {
+      social('real');
+      requestAnimationFrame(() => $('buildingRewards')?.scrollIntoView({ block: 'start' }));
+    }),
+  ] : []),
   btn('Save & exit', saveExit, false, 'go'),
   el('p', { class: 'fine', id: 'saveStatus', role: 'status' }, saveNotice),
 ];
