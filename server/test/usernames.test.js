@@ -137,6 +137,7 @@ test('one authenticated city per wallet, browser and network, saved across devic
   const id = ws.world.id;
   assert.equal(ws.world.wallet.harbor, old.k);
   assert.deepEqual(ws.world.harbors, [old.k], 'an invalid signature does not reserve a harbor');
+  assert.deepEqual(ws.world.pendingNames, [[old.k, username]], 'map labels are public names even before the first build');
   assert.equal(await save(ws, id, { ...old, k: 99 }), 'wrong harbor');
   const resume = { id, token: ws.world.token };
   const newer = { ...old, res: { wood: 85 }, b: [...old.b, { id: 'school', i: 2, j: 2 }] };
@@ -160,6 +161,7 @@ test('one authenticated city per wallet, browser and network, saved across devic
   const secondHarbor = other.world.wallet.harbor;
   assert.equal(secondHarbor, 1);
   assert.deepEqual(new Set(other.world.harbors), new Set([old.k, 1]));
+  assert.deepEqual(new Map(other.world.pendingNames), new Map([[old.k, username], [1, 'Second']]));
   assert.equal(await save(other, other.world.id, old), 'wrong harbor');
   assert.equal(other.world.save, null);
   assert.equal(await save(other, id, old), 'not yours');
@@ -177,6 +179,7 @@ test('one authenticated city per wallet, browser and network, saved across devic
   assert.equal((await ask('link', { addr: b.addr, username: 'Second', sig: b.sign(known.text) })).username, 'Second');
   assert.equal(ws.world.id, other.world.id, 'the same browser can switch wallets after logout');
   assert.equal(ws.world.wallet.harbor, secondHarbor, 'even an unpublished harbor survives a restart');
+  assert.equal(new Map(ws.world.pendingNames).get(old.k), username);
   assert.equal(ws.world.save, null);
   const fresh = await login(identity(), '192.0.2.3');
   const again = await ask('link-text', { addr }, fresh);
