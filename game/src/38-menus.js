@@ -216,6 +216,7 @@ function halt() {
   if (touch) closeMobileChat();
 }
 function shutAll() {
+  if ($('atlas').open) $('atlas').close();
   for (const i of ['pan', 'led', 'mapP', 'soc', 'lk', 'ins']) $(i).hidden = true;
   if (dressing) {
     dressing = false;

@@ -65,6 +65,8 @@ async function walletLogin(name, code) {
   }
   loginStatus('Opening your online city…', true);
   try {
+    const homeNumber = window.__linkedWallet.harbor;
+    if (!Number.isInteger(homeNumber) || homeNumber < 1 || homeNumber > 100000) throw new Error('Missing harbor');
     const { save: saved, published } = window.__city.snapshot();
     const current = saved ? JSON.parse(saved.s) : null;
     if (saved && !validCity(current)) throw new Error('Invalid city');
@@ -83,13 +85,18 @@ async function walletLogin(name, code) {
       }
       restore(legacy);
     } else if (current) restore(current);
+    else if (G.k !== homeNumber) {
+      G.k = homeNumber;
+      G.vis = [];
+      settleIn(homeNumber);
+    }
     if (myWallet() !== answer.addr) throw new Error('Account changed');
     G.name = answer.username;
     await netStart();
     if (!N.uid || !N.ready || !N.db) throw new Error('Network unavailable');
     begin();
     publish();
-    say(saved || published ? 'Welcome back, ' + G.name : 'Welcome, ' + G.name, 'Online city · Autosave on', 3);
+    say(saved || published ? 'Welcome back, ' + G.name : 'Welcome, ' + G.name, 'Harbor #' + homeNumber + ' · Autosave on', 3);
   } catch {
     // Never start or save a blank city on a failed restore. Reload before switching modes.
     window.__city.close();
@@ -121,6 +128,9 @@ function older(s) {
 }
 function restore(s) {
   s = older(s);
+  const homeNumber = window.__server && window.__linkedWallet?.harbor;
+  if (homeNumber && s.k !== homeNumber)
+    s = { ...s, k: homeNumber, at: s.at === s.k ? homeNumber : s.at };
   if (s.v === 6) s = { ...s, v: 7, step: Math.min(s.step, 16), won: false };
   const b = [];
   G = { ...fresh(), ...s, b: [] };
@@ -280,13 +290,16 @@ function tickFrame(n) {
     }
   } else {
     t += dt;
-    if (play) economy(dt);
+    if ($('atlas').open) tail1x(dt);
+    else if (play) economy(dt);
   }
   if (play) {
     poh(raw > 2 ? 0 : Math.min(raw, 1));
     netWork();
   }
   music();
+  // The full-screen chart covers the entire 3D view. Keep simulation and saves running.
+  if ($('atlas').open) return;
   frN++;
   ren.shadowMap.autoUpdate = false;
   ren.shadowMap.needsUpdate = sun.castShadow && (frN === 1 || frN % shEvery === 0);
