@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { checkPlayer, checkBlocks, link } from '../rules.js';
+import { checkPlayer, checkBlocks, checkSave, link } from '../rules.js';
 import { race, TRACK, week } from '../race.js';
 import { memoOf, merkleRoot, merklePath, climb } from '../proof.js';
 const GEN = '0'.repeat(64);
@@ -298,4 +298,18 @@ test('a lap cannot be invented', () => {
 test('the game and the server know the same course', () => {
   const m = /const TRACK = (\[\[.*\]\]);/.exec(fs.readFileSync(new URL('../../game/src/03-world.js', import.meta.url), 'utf8'));
   assert.deepEqual(JSON.parse(m[1]), TRACK);
+});
+
+test('private saves have a size bound and a readable city', () => {
+  const snapshot = { v: 7, k: 3, res: {}, b: [{ id: 'house', i: 1, j: 2 }] };
+  assert.equal(checkSave({ s: JSON.stringify(snapshot) }), '');
+  for (const s of [
+    '{',
+    'null',
+    '{}',
+    JSON.stringify({ ...snapshot, b: [null] }),
+    JSON.stringify({ ...snapshot, v: 10 }),
+    JSON.stringify({ ...snapshot, padding: 'ü'.repeat(111000) }),
+  ])
+    assert.ok(checkSave({ s }));
 });
