@@ -2097,3 +2097,35 @@ select {
 .harborFunds .fund small { display: inline-block; font-size: 13px; font-weight: 700; color: var(--asset); }
 .harborFunds .fund button { margin: 8px 0 0; width: 100%; padding-inline: 5px; }
 @media (max-width: 345px) { .harborFunds { grid-template-columns: 1fr; } }
+
+/* Protocol totals and the player's ledger have separate headings and colors. */
+.satLayout { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.14fr); align-items:start; gap:14px; margin:16px 0; }
+#satProject, .satLayout #buildingRewards { min-width:0; }
+#soc .card #satProject {
+  background: linear-gradient(140deg, #123f4e, #112438 72%);
+  border:1px solid #347584;
+  color:#f2faff;
+  border-radius:15px;
+  padding:clamp(14px,2.4vw,22px);
+  text-align:left;
+}
+#satProject .satHead, .satRound, .satStatus, .satPlots > div {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; font-size:15px;
+}
+#satProject .satHead b { font-size:24px; color:#fff; }
+#satProject p { line-height:1.35; margin:10px 0 16px; }
+#satProject .satLive, .satPlots .satLive { color:#72efd1; }
+#satProject progress { width:100%; height:9px; margin:6px 0 12px; accent-color:#59e6c6; }
+.satTotal {
+  display:grid; gap:4px; background:#0b1c2b; border-radius:12px; padding:14px;
+  border-left:3px solid #ffca66; margin-bottom:14px; color:#d5e7ee;
+}
+.satTotal strong { font-size:26px; font-weight:800; color:#ffca66; }
+#satProject .lnk { color:#92e9ff; margin:0; font-size:15px; display:inline-block; padding-block:6px; }
+.satWallet { margin:8px 0; }
+.satWallet code { display:block; font-size:13px; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+#satProject small, #satProject em { color:#c0d8e6; line-height:1.4; display:block; margin-top:10px; }
+.satPlots > div { padding:8px 0; border-top:1px solid #417168; }
+.satPlots summary { padding:8px 0; }
+#buildingRewards > button { margin:7px 6px 0 0; }
+@media (max-width: 760px) { .satLayout { grid-template-columns: minmax(0,1fr); } }
