@@ -35,7 +35,7 @@ async function realDo(what, f) {
   return r;
 }
 const drawReal = () => {
-    if (!$('soc').hidden && tab === 'real') drawSoc();
+    if (!$('soc').hidden && (tab === 'real' || tab === 'sat')) drawSoc();
   },
   readBal = () =>
     realDo('balance', async () => {

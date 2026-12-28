@@ -47,7 +47,7 @@ export function tokenShop(
   const price = rush ? (env.RUSH_BADGE_PRICE ?? '0.01') : (env.WORKSHOP_PRICE ?? '2');
   const enabled =
     units(price, rush ? assets.rush.decimals : 9) > 0n &&
-    mint !== treasury &&
+    !!treasury && mint !== treasury &&
     (!(env.RAILWAY_ENVIRONMENT || env.RENDER) || fs.statSync(dir).dev !== fs.statSync('/').dev);
   return async (w, payer, m) => {
     const base = { mint, enabled, symbol: rush ? 'RUSH' : undefined, price: enabled ? price : '', payer };

@@ -24,6 +24,7 @@ See the [shop and building rewards guide](server/REWARDS.md) for the public toke
 Choose a mode on the start screen.
 
 - **Connect wallet** opens your online city. Choose a permanent public username the first time and sign the free login message. Return with the same wallet on any device. You can play with others and open **Your city → Wallet & shop**.
+- **Your city → Sat Rush** shows recent Solana rounds, the project’s mining status and your own verified income buildings. The project pays for mining. Players never need to enter a round.
 - **Play offline** saves a separate city in this browser. You can reopen it without internet after the game files have finished downloading in a supported browser. Clearing site data removes the offline city.
 - **World** opens a sea with 1,000 harbors. Drag the map and pinch or scroll to zoom. **Show all** shows the whole sea. Search for a public username or a number like **#42**. Select a player's island and choose **Visit**. Choose **My harbor → Go home** to return.
 - **Your city → Save & exit** takes you back to the start screen. For an online city, wait until the game confirms the save and returns to the start before opening it somewhere else.

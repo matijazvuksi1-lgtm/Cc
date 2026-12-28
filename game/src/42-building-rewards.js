@@ -21,7 +21,8 @@ async function rewardAction(wa, action, asset) {
       reply = await ask(action);
     }
     if (myWallet() !== wa || before !== rewardView) return;
-    if (reply.rush && reply.sats) rewardView = { ...reply, payer: wa, read: Date.now() };
+    if (reply.operator || (reply.rush && reply.sats))
+      rewardView = { ...reply, payer: wa, read: Date.now(), showPlots: before.showPlots };
     else
       rewardView = {
         ...before,
@@ -39,6 +40,13 @@ async function rewardAction(wa, action, asset) {
   }
 }
 
+// Only refresh on opening a panel. Never interrupt a wallet review.
+function refreshRewardPanel() {
+  const v = rewardView;
+  if ((tab === 'real' || tab === 'sat') && v.read && !v.offer && !v.claim && v.payer === myWallet())
+    rewardAction(v.payer, 'status');
+}
+
 function buildingRewards(wa) {
   const box = el('div', { class: 'cd', id: 'buildingRewards' }, el('b', {}, 'Building rewards'));
   if (rewardView.payer !== wa) {
@@ -48,6 +56,35 @@ function buildingRewards(wa) {
   const v = rewardView;
   const button = (text, action, asset, disabled = false, style = 'go') =>
     btn(text, () => rewardAction(wa, action, asset), rewardBusy || disabled, style);
+  if (v.operator) {
+    box.append(para('Project wallet · Read only. Use a player wallet to earn from buildings.'));
+    if (!v.persistent) box.append(para('Attach a persistent volume before starting rewards.'));
+    for (const pool of v.pools) {
+      box.append(el('b', {}, pool.label + ' pool'));
+      if (!pool.account) box.append(para('Add a dedicated token account in Railway.'));
+      else if (!pool.rate) box.append(para('Check the hourly rate, daily limit and storage.'));
+      else
+        box.append(
+          kv([
+            ['Verified reserve', pool.balance === null ? 'Unavailable' : pool.balance + ' ' + pool.label],
+            ['Per building per hour', pool.rate + ' ' + pool.label],
+            ['Daily request limit', pool.daily + ' ' + pool.label],
+          ]),
+        );
+    }
+    box.append(
+      el(
+        'a',
+        {
+          class: 'lnk',
+          href: 'https://github.com/matijazvuksi1-lgtm/Cc/blob/main/server/REWARDS.md',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
+        'Open the setup guide ↗',
+      ),
+    );
+  }
   if (v.rush) {
     const pair = el('div', { class: 'harborFunds' });
     const open = [v.rush, v.sats].some((a) => a.state === 'Open');
@@ -61,7 +98,18 @@ function buildingRewards(wa) {
         el('strong', {}, a.earned + ' ' + a.label),
         el('small', {}, a.state),
       );
-      if (a.rate) card.append(el('em', {}, a.rate + ' ' + a.label + ' per building per hour'));
+      if (a.rate) {
+        card.append(el('em', {}, a.rate + ' ' + a.label + ' per building per hour'));
+        if (a.ms || v.count)
+          card.append(
+            el(
+              'em',
+              {},
+              (a.ms ? a.activeRate : a.hourly) + ' ' + a.label + (a.ms ? ' per active hour' : ' per hour at check-in'),
+            ),
+          );
+        if (a.reserve != null) card.append(el('em', {}, 'Pool · ' + a.reserve + ' ' + a.label));
+      }
       if (a.ms) {
         const remaining = Math.max(0, a.ms - (Date.now() - v.read));
         card.append(
@@ -84,6 +132,27 @@ function buildingRewards(wa) {
       ]),
       el('em', {}, 'Check in to earn for up to one hour, even while away. Your total then stays put until you check in again.'),
     );
+    if (v.buildings?.length) {
+      const plots = el(
+        'details',
+        { class: 'satPlots', open: !!v.showPlots },
+        el('summary', {}, 'My income buildings (' + v.candidates + ')'),
+      );
+      plots.ontoggle = () => {
+        if (plots.isConnected) v.showPlots = plots.open;
+      };
+      for (const p of v.buildings) {
+        plots.append(
+          el(
+            'div',
+            {},
+            el('span', {}, (TYPE[p.type]?.n || 'Building') + ' · ' + p.i + ', ' + p.j),
+            el('span', { class: p.verified ? 'satLive' : '' }, p.verified ? 'Verified' : 'Needs review'),
+          ),
+        );
+      }
+      box.append(plots);
+    }
     if (!paused && !v.count)
       box.append(
         para(
@@ -118,8 +187,9 @@ function buildingRewards(wa) {
         button('Review and sign claim', 'submit', c.asset),
       );
     }
-    box.append(button('Check in for 1 hour', 'check', undefined, !v.count || !open));
+    if (!v.claim && !v.offer) box.append(button('Check in for 1 hour', 'check', undefined, !v.count || !open));
   }
+  if (tab !== 'sat') box.append(btn('View Sat Rush mining', () => social('sat')));
   if (v.err || v.note) box.append(el('p', { role: 'status' }, v.err || v.note));
   box.append(button(rewardBusy ? 'Checking rewards…' : 'Refresh rewards', 'status', undefined, false, ''));
   return box;

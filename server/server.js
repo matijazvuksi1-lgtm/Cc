@@ -13,6 +13,8 @@ import { race, week } from './race.js';
 import { ADDR, balance, checkSigned, linkText, prepare, readSeal, signedBy, submit } from './wallet.js';
 
 import { assets } from './rush-assets.js';
+import { projectWallet } from './project-wallet.js';
+import { satRushFeed } from './sat-rush.js';
 import { rushRewards } from './rush-rewards.js';
 import { tokenShop } from './token-shop.js';
 import { demoConfig, simulateSOLC } from './solc-demo.js';
@@ -43,8 +45,10 @@ const MAX_PLAYERS = +(env.MAX_PLAYERS || 5000),
   MAX_PER_IP = +(env.MAX_PER_IP || 24);
 
 fs.mkdirSync(DATA, { recursive: true });
-const shop = tokenShop(DATA, { reference: assets.rush.mint, treasury: publicDemo.treasury }, env);
-const rewards = rushRewards(DATA, env, publicDemo.treasury);
+const project = await projectWallet(env);
+const satRush = satRushFeed(env, project);
+const shop = tokenShop(DATA, { reference: assets.rush.mint, treasury: project }, env);
+const rewards = rushRewards(DATA, { ...env, RUSH_POOL_OWNER: project }, project);
 // inside a container only a mounted disk survives a restart
 if ((env.RAILWAY_ENVIRONMENT || env.RENDER || fs.existsSync('/.dockerenv')) && fs.statSync(DATA).dev === fs.statSync('/').dev)
   console.warn('WARNING: no permanent disk. Every city is lost at the next restart. See docs/DEPLOY.md');
@@ -535,6 +539,11 @@ const server = http.createServer((q, r) => {
     return send(a.err ? 404 : 200, 'application/json', JSON.stringify(a), open);
   }
   if (q.method !== 'GET' && q.method !== 'HEAD') return send(405, 'text/plain', 'Method not allowed');
+  if (url.pathname === '/sat-rush') {
+    return void satRush().then(snapshot => {
+      if (!r.destroyed) send(200, 'application/json', JSON.stringify(snapshot), { 'cache-control': 'no-store' });
+    });
+  }
   if (url.pathname === '/health')
     return send(
       200,

@@ -3,13 +3,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assets, display } from './rush-assets.js';
+import { projectWallet } from './project-wallet.js';
 import { rewardPlots } from './rules.js';
 const env = process.env;
 const dir = env.RAILWAY_VOLUME_MOUNT_PATH || env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 const read = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {});
 const world = read(path.join(dir, 'world.json'));
 const selected = process.argv[2];
-const owner = env.RUSH_POOL_OWNER;
+const owner = await projectWallet(env);
 const layouts = {};
 for (const [id, address] of Object.entries(world.wallets || {})) {
   if (selected && address !== selected) continue;
