@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { demoConfig } from '../solc-demo.js';
+import { PROJECT_WALLET } from '../project-wallet.js';
 import { tokenShop } from '../token-shop.js';
 
 import { assets, SPL } from '../rush-assets.js';
@@ -47,6 +48,8 @@ for (const rush of [true, false])
     const initial = await shop({}, payer, { action: 'info' });
     assert.equal(initial.price, price);
     if (rush) {
+      const paused = tokenShop(dir, { reference: mint, treasury: null }, {}, rpc);
+      assert.equal((await paused({}, payer, { action: 'info' })).enabled, false);
       assert.equal(initial.symbol, 'RUSH');
       for (const invalid of ['0', '0.0000000001', '0.01e0', '-0.01', '00.1', '1.']) {
         const bad = tokenShop(dir, config, { RUSH_BADGE_PRICE: invalid }, rpc);
@@ -107,7 +110,7 @@ for (const rush of [true, false])
       assert.ok((await claim()).err);
     }
     tx = fixture;
-    const next = tokenShop(dir, { ...config, reference: rush ? chain : assets.rush.mint }, {}, rpc);
+    const next = tokenShop(dir, { treasury: PROJECT_WALLET, reference: rush ? chain : assets.rush.mint }, {}, rpc);
     assert.deepEqual((await next({}, payer, { action: 'info' })).orders, [order]);
     assert.equal((await next({}, payer, verify)).paid, signature);
     assert.equal((await shop({}, payer, buy)).paid, signature);

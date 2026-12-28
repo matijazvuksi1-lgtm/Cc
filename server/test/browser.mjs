@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import bs58 from 'bs58';
+import { PROJECT_WALLET } from '../project-wallet.js';
 
 const PORT = 8300 + Math.floor(Math.random() * 500),
   URL0 = `http://127.0.0.1:${PORT}`,
@@ -16,7 +17,10 @@ const start = () =>
   spawn(process.execPath, ['server/server.js'], {
     // The browser contexts share loopback. Simulate different networks for this multiplayer test only.
     // The real IP/browser limits are exercised separately in usernames.test.js.
-    env: { ...process.env, PORT, IP_HEADER: 'sec-websocket-key', DATA_DIR: data, FOLLOW_CHAIN: '0', RAILWAY_VOLUME_MOUNT_PATH: '' },
+    env: {
+      ...process.env, PORT, IP_HEADER: 'sec-websocket-key', DATA_DIR: data, FOLLOW_CHAIN: '0', RAILWAY_VOLUME_MOUNT_PATH: '',
+      HARBOR_PUBLIC_WALLET: PROJECT_WALLET, SOLANA_RPC_URL: 'http://localhost', RUSH_POOL_ACCOUNT: '', SATS_POOL_ACCOUNT: '',
+    },
     stdio: 'inherit',
   });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -122,6 +126,26 @@ async function player(name, path = '/', mobile = false) {
     assert.ok(await page.getByRole('button', { name: 'Check in for 1 hour' }).isDisabled());
     assert.equal(await page.getByRole('button', { name: 'Review and sign claim' }).count(), 0);
     console.log('ok    RUSH shop and unfunded building rewards');
+    await page.evaluate(feeWallet => {
+      const original = window.fetch;
+      window.fetch = (url, ...args) => url === '/sat-rush'
+        ? Promise.resolve({ ok: true, json: async () => ({
+            ok: true, id: 42, slot: 1100, progress: 50, open: true, miners: 12, project: null, feeWallet,
+            automation: null, settled: { id: 41, minted: '1', address: feeWallet },
+          }) })
+        : original(url, ...args);
+    }, PROJECT_WALLET);
+    await page.getByRole('button', { name: 'View Sat Rush mining' }).click();
+    const card = page.locator('#satProject');
+    await card.getByText('Round #42 · Open').waitFor();
+    assert.match(await card.textContent(), /minted across all of Sat Rush in round #41/);
+    assert.match(await card.textContent(), /No miner profile yet/);
+    assert.equal(await card.locator('code').textContent(), PROJECT_WALLET);
+    assert.equal(await card.locator('button').count(), 0);
+    assert.ok(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    assert.ok(await page.getByRole('button', { name: 'Check in for 1 hour' }).isDisabled());
+    await page.locator('#buildingRewards').getByText('0 RUSH', { exact: true }).waitFor();
+    console.log('ok    mobile Sat Rush totals stay separate from the personal balance');
     await page.click('#socX');
   }
   return page;
@@ -494,6 +518,11 @@ try {
   await d.getByText('0 RUSH', { exact: true }).waitFor();
   await d.getByText('0 sats', { exact: true }).waitFor();
   assert.ok(!(await d.textContent('#buildingRewards')).includes('17 city'));
+  await d.locator('#satProject').getByText('Data unavailable').waitFor();
+  assert.equal(await d.locator('#satProject code').textContent(), PROJECT_WALLET);
+  await d.locator('.satPlots summary').click();
+  await d.locator('.satPlots').getByText('Needs review').first().waitFor();
+  console.log('ok    saved buildings still display when the mining feed is unavailable');
   await d.click('#socX');
   console.log('ok    old browser estimates give no real rewards');
   assert.equal(await d.evaluate(() => JSON.parse(window.localStorage.getItem('harbor-offline-v1')).name), 'Offline');

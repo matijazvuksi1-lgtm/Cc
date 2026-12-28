@@ -63,6 +63,7 @@ function fixture(t) {
     if (method === 'getMultipleAccounts') {
       assert.equal(pub.length, 2);
       assert.notEqual(pub[0], pub[1]);
+      p.queried = pub;
       return { value: p.funds };
     }
     if (method === 'getAccountInfo') {
@@ -74,9 +75,10 @@ function fixture(t) {
     if (method === 'getLatestBlockhash') return { value: { blockhash: key() } };
     throw new Error('Unexpected RPC call');
   };
-  p.start = () => {
-    const run = rushRewards(dir, env, shop, rpc, () => p.at),
+  p.start = (shared = false) => {
+    const run = rushRewards(dir, env, shared ? owner : shop, rpc, () => p.at),
       w = {};
+    p.operator = (action) => run(w, owner, () => p.city, { action });
     p.ask = (action, asset, sig, more = {}) => run(w, payer, () => p.city, { action, asset, sig, ...more });
   };
   p.start();
@@ -188,4 +190,48 @@ test('only an exact assigned cbBTC account produces a player-signed transfer, re
   assert.equal(empty.sats.pending, null);
   assert.equal(empty.sats.earned, '0');
   assert.equal(empty.claim, undefined);
+});
+
+test('one project owner keeps shop deposits out of both pools, and cannot pay itself', async (t) => {
+  const f = fixture(t);
+  f.start(true);
+  assert.equal((await f.ask('check')).rush.state, 'Paused');
+  assert.equal((await f.operator('status')).pools[0].account, false);
+  assert.ok((await f.operator('check')).err);
+  assert.equal(f.queried, undefined);
+  f.env.RUSH_POOL_ACCOUNT = key();
+  f.env.SATS_POOL_ACCOUNT = key();
+  f.start(true);
+  const view = await f.ask('check', 'rush', null, { earned: 1e9, count: 100, mined: 7 });
+  assert.deepEqual(f.queried, [f.env.RUSH_POOL_ACCOUNT, f.env.SATS_POOL_ACCOUNT]);
+  assert.equal(view.count, 2);
+  assert.deepEqual(view.buildings[0], { type: 'farm', i: 1, j: 1, verified: true });
+  assert.equal(view.rush.hourly, '0.02');
+  assert.equal(view.rush.earned, '0');
+  assert.equal(view.rush.reserve, '1');
+  assert.equal(view.rush.ms, HOUR);
+  const operator = await f.operator('status');
+  assert.ok(operator.operator);
+  assert.equal(operator.pools[0].daily, '0.015');
+  assert.equal(operator.pools[0].balance, '1');
+  assert.ok((await f.operator('prepare')).err);
+  f.at += 4 * HOUR;
+  assert.equal((await f.ask('status')).rush.earned, '0.02');
+  const offer = await f.ask('challenge', 'rush');
+  const saved = await f.ask('request', 'rush', f.sign(offer.text));
+  f.env.RUSH_REWARD_VAULTS = JSON.stringify({ [saved.rush.pending]: f.env.RUSH_POOL_ACCOUNT });
+  f.start(true);
+  assert.match((await f.ask('prepare', 'rush')).err, /separate claim account/);
+});
+
+test('the normal shop token account cannot be configured as a dedicated reserve', async (t) => {
+  const f = fixture(t);
+  f.env.RUSH_POOL_ACCOUNT = PublicKey.findProgramAddressSync(
+    [new PublicKey(f.owner).toBuffer(), new PublicKey(SPL).toBuffer(), new PublicKey(assets.rush.mint).toBuffer()],
+    new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'),
+  )[0].toBase58();
+  f.env.SATS_POOL_ACCOUNT = key();
+  f.start(true);
+  assert.equal((await f.ask('check')).rush.state, 'Cannot read pool');
+  assert.equal(f.queried, undefined);
 });
