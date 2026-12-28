@@ -13,17 +13,39 @@ Rush Harbor is independent of Sat Rush. It distributes existing tokens from a se
 | [RUSH](https://www.solflare.com/prices/sat-rush/SATqS9DYpLQsM2z51P4QCoqJRHa5wboV4qjJerJRUSH/) | `SATqS9DYpLQsM2z51P4QCoqJRHa5wboV4qjJerJRUSH` | 0.01 RUSH = 10,000,000 base units |
 | [Coinbase Wrapped BTC](https://www.coinbase.com/cbbtc) | `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij` | 1 sat = 0.00000001 cbBTC |
 
+## Follow the project
+
+Sign in and open **Your city → Sat Rush**. The first card shows the latest finalized Solana data. The amount minted in the previous round covers all of Sat Rush. Check the Rush Harbor row to see whether the project entered. A deposit available for auto-mining only means that there is enough in the public automation account for one round. The project can still lose its entry.
+
+**Building rewards** lists your own verified plots and hourly rate when enabled. Build a home, farm or shop, finish construction, then open **My income buildings**. A plot marked **Needs review** cannot earn yet. The project pays the mining costs. Players never send USDC, choose tiles or sign mining entries.
+
+## Project wallet and creator fees
+
+The project uses `FRVVRtUgpfwW8DL1mDetmixHBcEL5hPUskjvM4eUmLVt` for three jobs.
+
+- Monitor its public [Sat Rush](https://satrush.io/) miner, current entry and automation account.
+- Receive new workshop badge payments.
+- Own separate RUSH and cbBTC reserves for building rewards.
+
+The plan is to use 100% of creator fees received by the project to fund Sat Rush rounds. Confirm the recipient on Pump.fun separately. Check the actual fees received in the project wallet. Mining uses real USDC, charges fees and can lose money. Only the owner can authorize spending or set up automation through Sat Rush. The game has no signing authority and cannot collect, swap or spend creator fees. See [Sat Rush tokenomics](https://satrush.io/tokenomics/) before committing any funds.
+
+After any winnings have been claimed, the owner must transfer the amount set aside for players into the appropriate reserve. Round totals, shop balances and unclaimed shares never start a paid hour. The game never credits players for an unverified win. No earnings are guaranteed.
+
+The read-only `/sat-rush` endpoint checks the Solana mainnet genesis, [program](https://explorer.solana.com/address/satRushGBRY2vgapeTAkoxz26vL2cYqyPi6CnBj7Tco), account layouts and token mints. It reads a single finalized slot using the [Sat Rush client v1.0.2](https://docs.rs/satrush-client/1.0.2/satrush_client/) layouts. If the check fails, the page displays **Data unavailable** and retries. The project wallet can sign in to see a read-only pool summary. It cannot earn from itself.
+
 ## Owner setup on Railway
 
 Leave the reward settings blank until you are ready. **Keep recovery phrases and private keys out of Railway, GitHub, the game and chat.** All reward settings use public data. Use one game server with a persistent volume and backups. Never run two writers against the same ledger.
 
-1. In your own wallet, create a separate Solana wallet for rewards. Keep shop receipts separate. Fund its normal token accounts with the RUSH and cbBTC you choose to allocate. Do not send native BTC to a Solana address. Do not delegate either reserve account.
-2. In your Railway game service, open **Variables**. Set `RUSH_POOL_OWNER` to that wallet's public address. If needed, set `SOLANA_RPC_URL` to an HTTPS Solana mainnet endpoint. This is separate from the Solana Classic connection.
+1. For each currency you plan to fund, use trusted Solana wallet tooling to create a dedicated SPL token account owned by the project wallet for the exact mint above. Use a separate account from the normal associated token account that receives sales. Confirm its address, mint and owner before sending funds. Leave the reserve undelegated. Never send native Bitcoin to a Solana address.
+2. Open **Railway → game service → Variables**. Add the public token account address for each reserve below. If needed, set `SOLANA_RPC_URL` to an HTTPS Solana mainnet endpoint. This is separate from the Solana Classic connection.
 3. Choose a rate and daily limit for each asset. The game has no default rates. Missing, invalid or zero settings pause that asset. Use plain decimal text without commas. Deploy the variable changes.
 4. Review the buildings below. Only approved plots can start a paid window. Check **Your city → Building rewards** for the pool status.
 
 | Variable | What to enter |
 | --- | --- |
+| `RUSH_POOL_ACCOUNT` | Dedicated RUSH token account address, different from the project wallet address |
+| `SATS_POOL_ACCOUNT` | Dedicated cbBTC token account address, different from the RUSH account |
 | `RUSH_PER_BUILDING_HOUR` | RUSH earned per eligible building per hour, up to 9 decimal places |
 | `RUSH_DAILY_LIMIT` | Maximum RUSH reserved for new requests per UTC day across all players |
 | `SATS_PER_BUILDING_HOUR` | Whole sats earned per eligible building per hour |
@@ -65,4 +87,6 @@ Homes, farms, cafés, shops, arenas, galleries, schools, clinics, documentation 
 
 ## Shop settings and past receipts
 
-`TREASURY_ADDRESS` is the public shop recipient. The existing default is `4nFQGrfbRyTTo6gMvXF14A3qVuy9vMSAvxTrg3BwZr6c`. New orders use RUSH. Set `RUSH_BADGE_PRICE=0` to pause them. The previous demo mint and price do not control the new shop. Existing orders can still be verified against their original terms. No Pump.fun revenue is collected automatically. Review and revoke any old token approvals in your wallet. Changing the server configuration cannot revoke them.
+Leave `HARBOR_PUBLIC_WALLET` unset to use the project address above. Setting it overrides all three roles together. An empty or invalid value disables new orders and rewards. The legacy `TREASURY_ADDRESS` only applies to the demo. The game ignores the old `RUSH_POOL_OWNER` setting. Before rotating wallets, reconcile outstanding claims and back up the ledger. Each owner has a separate ledger. Changing the address cannot transfer funds or revoke existing approvals.
+
+New orders cost 0.01 RUSH by default. Set `RUSH_BADGE_PRICE=0` to pause them. Existing orders can still be verified against their original recipient, currency and amount.
