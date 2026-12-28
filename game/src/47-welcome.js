@@ -90,8 +90,9 @@ const keepCard = () => [
   ),
   ...(myWallet() ? [
     btn('Wallet & shop', () => social('real')),
+    btn('Sat Rush', () => social('sat')),
     btn('Building rewards', () => {
-      social('real');
+      social('sat');
       requestAnimationFrame(() => $('buildingRewards')?.scrollIntoView({ block: 'start' }));
     }),
   ] : []),

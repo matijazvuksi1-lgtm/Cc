@@ -16,6 +16,7 @@ const TABS = {
   board: ['Board', 4],
   proof: ['Proof of History', 5],
   real: ['Wallet', 0],
+  sat: ['Sat Rush', 0],
   chain: ['Blocks', 16],
   eco: ['Economy', 12],
   note: ['Notary', 20],
@@ -30,6 +31,7 @@ function social(t) {
   halt();
   $('soc').hidden = false;
   drawSoc();
+  refreshRewardPanel();
   $('soc').scrollTop = 0;
 }
 const btn = (x, f, d, c = '') => el('button', { onclick: f, disabled: !!d, class: c }, x),
@@ -38,13 +40,14 @@ const btn = (x, f, d, c = '') => el('button', { onclick: f, disabled: !!d, class
 function drawSoc() {
   $('tabs').replaceChildren(
     ...Object.entries(TABS)
-      .filter(([k, [, n]]) => (k !== 'real' || !window.__solo) && (G.step >= n || k === tab))
+      .filter(([k, [, n]]) => (k !== 'real' || !window.__solo) && (k !== 'sat' || myWallet()) && (G.step >= n || k === tab))
       .map(([k, [n]]) =>
         btn(
           n,
           () => {
             tab = k;
             drawSoc();
+            refreshRewardPanel();
           },
           false,
           k === tab ? 'on' : '',
@@ -71,6 +74,7 @@ function drawSoc() {
   if (tab === 'vote') return voteTab(B, off);
   if (tab === 'art') return artTab(B, off);
   if (tab === 'note') return noteTab(B);
+  if (tab === 'sat') return satTab(B);
   if (tab === 'real') return realTab(B);
   if (tab === 'people') {
     B.replaceChildren(
